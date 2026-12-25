@@ -35,7 +35,7 @@ export default function App() {
       const state = { p: 0 }
       gsap.to(state, {
         p: 1, ease: 'none',
-        scrollTrigger: { trigger: assembleRef.current, start: 'top bottom', end: 'bottom top', scrub: 0.6 },
+        scrollTrigger: { trigger: assembleRef.current, start: 'top top', end: 'bottom bottom', scrub: 0.6 },
         onUpdate: () => { progress.current = state.p },
       })
     })

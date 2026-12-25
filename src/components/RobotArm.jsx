@@ -136,29 +136,10 @@ function makeCardTexture(project) {
   return tex
 }
 
-function Card3D({ project, pose, index, progress, reduced }) {
-  const ref = useRef()
+function Card3D({ project, innerRef }) {
   const texture = useMemo(() => makeCardTexture(project), [project])
-  useFrame((state) => {
-    if (!ref.current) return
-    const p = progress.current
-    const start = index / CARD_POSES.length
-    const local = THREE.MathUtils.clamp((p - start) * CARD_POSES.length, 0, 1)
-    const eased = 1 - Math.pow(1 - local, 3)
-    const t = reduced ? 0 : state.clock.elapsedTime
-    const s = Math.max(eased, 0.0001)
-    ref.current.scale.setScalar(s)
-    ref.current.position.set(
-      pose.pos[0] * (0.35 + 0.65 * eased),
-      pose.pos[1] * (0.35 + 0.65 * eased) + Math.sin(t * 1.1 + index * 1.7) * 0.07,
-      pose.pos[2],
-    )
-    ref.current.rotation.y = pose.rotY + (1 - eased) * 1.1 + Math.sin(t * 0.55 + index) * 0.05
-    ref.current.rotation.z = Math.sin(t * 0.7 + index * 2.1) * 0.02
-    ref.current.visible = eased > 0.01
-  })
   return (
-    <group ref={ref}>
+    <group ref={innerRef}>
       {/* glow halo */}
       <mesh position={[0, 0, -0.05]}>
         <planeGeometry args={[1.78, 1.2]} />
@@ -328,26 +309,125 @@ function Platform() {
   )
 }
 
+
+/* ---------- choreography ----------
+   Pose keyframes solved with 2-link IK (shoulder/elbow/wrist, gripper
+   pointing down at the card's top edge like the visual). Scroll progress
+   interpolates between poses: hero holds InterviewAce AI, carries and
+   places it, then reaches to each next card — gripper closes, card pops
+   in, gripper opens, arm moves on. `grip`: 0 = closed, 1 = open. */
+const POSES = [
+  { p: 0.00, base: -0.18, sh: 0.267, el: -1.088, wr: -1.529, grip: 0 },   // hero: holding InterviewAce
+  { p: 0.10, base: -0.05, sh: 0.320, el: -0.761, wr: -1.759, grip: 0 },   // carry / lift
+  { p: 0.20, base: -0.20, sh: -0.013, el: -0.673, wr: -1.714, grip: 0 },  // place into slot
+  { p: 0.25, base: -0.20, sh: -0.013, el: -0.673, wr: -1.714, grip: 1 },  // release
+  { p: 0.31, base: 0.10, sh: 0.560, el: -1.084, wr: -1.376, grip: 0.8 },  // retract
+  { p: 0.38, base: 0.25, sh: 1.374, el: -1.753, wr: -3.504, grip: 1 },    // reach AURA (left)
+  { p: 0.43, base: 0.25, sh: 1.450, el: -1.900, wr: -3.420, grip: 0 },    // grip -> AURA pops in
+  { p: 0.47, base: 0.25, sh: 1.450, el: -1.900, wr: -3.420, grip: 1 },    // release AURA
+  { p: 0.53, base: 0.00, sh: 0.349, el: -0.393, wr: -2.157, grip: 0.8 },  // center
+  { p: 0.59, base: -0.20, sh: -0.320, el: -1.631, wr: -1.049, grip: 1 },  // reach Nexture (right, low)
+  { p: 0.64, base: -0.20, sh: -0.380, el: -1.750, wr: -0.980, grip: 0 },  // grip -> Nexture pops in
+  { p: 0.68, base: -0.20, sh: -0.380, el: -1.750, wr: -0.980, grip: 1 },  // release Nexture
+  { p: 0.72, base: 0.15, sh: 0.900, el: -1.600, wr: -2.600, grip: 0.8 },  // swing across
+  { p: 0.77, base: 0.25, sh: 2.117, el: -1.989, wr: -3.611, grip: 1 },    // reach SentinelAI (left, low)
+  { p: 0.82, base: 0.25, sh: 2.180, el: -2.100, wr: -3.530, grip: 0 },    // grip -> SentinelAI pops in
+  { p: 0.85, base: 0.25, sh: 2.180, el: -2.100, wr: -3.530, grip: 1 },    // release SentinelAI
+  { p: 0.90, base: 0.05, sh: 1.464, el: -1.398, wr: -1.165, grip: 0.6 },  // point up at AirSketch
+  { p: 0.95, base: -0.10, sh: 0.325, el: -0.778, wr: -1.546, grip: 1 },   // present / rest
+  { p: 1.00, base: -0.10, sh: 0.325, el: -0.778, wr: -1.546, grip: 0.85 },
+]
+// Card pop-in windows (InterviewAce is held from the start, placed at p=.20)
+const POP = [null, [0.40, 0.46], [0.61, 0.67], [0.78, 0.84], [0.90, 0.96]]
+const RELEASE = [0.20, 0.27] // held card settles into its slot
+const HOLD_OFFSET = new THREE.Vector3(0.28, -0.53, 0) // card hangs from fingertips
+
+const smooth = (x) => { x = THREE.MathUtils.clamp(x, 0, 1); return x * x * (3 - 2 * x) }
+const backOut = (x) => { const c = 1.70158; x = THREE.MathUtils.clamp(x, 0, 1); return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2) }
+
+function poseAt(p) {
+  let i = 0
+  while (i < POSES.length - 2 && p > POSES[i + 1].p) i++
+  const a = POSES[i], b = POSES[i + 1]
+  const k = smooth((p - a.p) / Math.max(b.p - a.p, 1e-6))
+  const mix = (key) => a[key] + (b[key] - a[key]) * k
+  return { base: mix('base'), sh: mix('sh'), el: mix('el'), wr: mix('wr'), grip: mix('grip') }
+}
+
 export default function RobotArm({ progress, reduced }) {
-  const base = useRef(), shoulder = useRef(), elbow = useRef(), wrist = useRef()
+  const root = useRef(), base = useRef(), shoulder = useRef(), elbow = useRef(), wrist = useRef(), tip = useRef()
   const fingers = [useRef(), useRef(), useRef()]
+  const cards = [useRef(), useRef(), useRef(), useRef(), useRef()]
+  const tmp = useMemo(() => new THREE.Vector3(), [])
+  const slotV = useMemo(() => new THREE.Vector3(), [])
+
   useFrame((state) => {
-    const p = progress.current
+    const p = reduced ? 1 : progress.current
     const t = reduced ? 0 : state.clock.elapsedTime
-    const sway = reduced ? 0 : Math.sin(t * 0.7) * 0.04
-    if (base.current) base.current.rotation.y = -0.45 + p * 1.15 + sway
-    if (shoulder.current) shoulder.current.rotation.z = -0.42 + Math.sin(p * Math.PI * 2) * 0.3 + sway * 0.5
-    if (elbow.current) elbow.current.rotation.z = 1.02 + Math.cos(p * Math.PI * 2) * 0.4
+    const pose = poseAt(p)
+
+    // idle life: breathing sway + wrist roll + gripper micro-movement,
+    // layered on top of the scroll pose so the arm is never frozen
+    const idle = reduced ? 0 : 1
+    if (root.current) root.current.position.y = -1.55 + Math.sin(t * 0.9) * 0.015 * idle
+    if (base.current) base.current.rotation.y = pose.base + Math.sin(t * 0.5) * 0.03 * idle
+    if (shoulder.current) shoulder.current.rotation.z = pose.sh + Math.sin(t * 0.8) * 0.02 * idle
+    if (elbow.current) elbow.current.rotation.z = pose.el + Math.sin(t * 0.65 + 1) * 0.025 * idle
     if (wrist.current) {
-      wrist.current.rotation.z = -0.62 + Math.sin(p * Math.PI * 3) * 0.28
-      wrist.current.rotation.y = Math.sin(t * 0.9) * 0.15
+      wrist.current.rotation.z = pose.wr + Math.sin(t * 1.1) * 0.04 * idle
+      wrist.current.rotation.y = Math.sin(t * 0.7) * 0.18 * idle
     }
-    const grip = 0.1 + Math.abs(Math.sin(p * Math.PI * 5)) * 0.06
-    fingers.forEach((f) => { if (f.current) f.current.position.x = grip })
+    const gripOpen = THREE.MathUtils.clamp(pose.grip + Math.sin(t * 2.2) * 0.03 * idle, 0, 1)
+    const fingerX = THREE.MathUtils.lerp(0.07, 0.21, gripOpen)
+    fingers.forEach((f) => { if (f.current) f.current.position.x = fingerX })
+
+    // gripper tip in root-local space (held card follows it exactly)
+    let heldPos = null
+    if (tip.current && root.current) {
+      tip.current.updateWorldMatrix(true, false)
+      heldPos = root.current.worldToLocal(tip.current.getWorldPosition(tmp)).add(HOLD_OFFSET)
+    }
+
+    cards.forEach((cardRef, i) => {
+      const card = cardRef.current
+      if (!card) return
+      const slot = CARD_POSES[i]
+      const floatY = reduced ? 0 : Math.sin(t * 1.1 + i * 1.7) * 0.06
+      card.rotation.y = slot.rotY + (reduced ? 0 : Math.sin(t * 0.55 + i) * 0.05)
+      card.rotation.z = reduced ? 0 : Math.sin(t * 0.7 + i * 2.1) * 0.02
+
+      if (i === 0 && heldPos) {
+        // InterviewAce: gripped in hero, carried, placed, released
+        if (p < RELEASE[0]) {
+          card.position.copy(heldPos)
+          card.rotation.z += Math.sin(t * 1.3) * 0.03 * idle // pendulum sway while held
+        } else {
+          const k = smooth((p - RELEASE[0]) / (RELEASE[1] - RELEASE[0]))
+          card.position.lerpVectors(heldPos, slotV.set(slot.pos[0], slot.pos[1] + floatY * k, slot.pos[2]), k)
+          card.position.y += Math.sin(k * Math.PI) * 0.04 // settle hop
+        }
+        card.scale.setScalar(1)
+        card.visible = true
+        return
+      }
+
+      // other cards pop in as the gripper closes next to them
+      const [start, end] = POP[i]
+      const local = THREE.MathUtils.clamp((p - start) / (end - start), 0, 1)
+      const pop = reduced ? 1 : backOut(local)
+      card.scale.setScalar(Math.max(pop, 0.0001))
+      card.visible = local > 0 || reduced
+      card.position.set(
+        slot.pos[0],
+        slot.pos[1] - (1 - smooth(local)) * 0.3 + floatY * smooth(local),
+        slot.pos[2],
+      )
+      card.rotation.y += (1 - smooth(local)) * 0.9
+    })
   })
 
   return (
-    <group position={[0, -1.55, 0]}>
+    <group ref={root} position={[0, -1.55, 0]}>
       <Platform />
       <OrbitRing radius={2.55} tilt={[1.25, 0.2, 0.35]} color="#38bdf8" speed={0.05} reduced={reduced} />
       <OrbitRing radius={2.95} tilt={[1.45, -0.3, -0.2]} color="#a78bfa" speed={-0.035} reduced={reduced} count={84} />
@@ -402,6 +482,7 @@ export default function RobotArm({ progress, reduced }) {
                 <meshBasicMaterial color="#22d3ee" toneMapped={false} />
               </mesh>
               <group position={[0, 0.48, 0]}>
+                <group ref={tip} position={[0, 0.45, 0]} />
                 <Finger angle={0} gripRef={fingers[0]} />
                 <Finger angle={(Math.PI * 2) / 3} gripRef={fingers[1]} />
                 <Finger angle={(Math.PI * 4) / 3} gripRef={fingers[2]} />
@@ -412,7 +493,7 @@ export default function RobotArm({ progress, reduced }) {
       </group>
 
       {projects.map((project, i) => (
-        <Card3D key={project.name} project={project} pose={CARD_POSES[i]} index={i} progress={progress} reduced={reduced} />
+        <Card3D key={project.name} project={project} innerRef={cards[i]} />
       ))}
     </group>
   )
