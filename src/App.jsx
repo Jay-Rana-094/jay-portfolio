@@ -8,6 +8,7 @@ import RobotArm from './components/RobotArm'
 import { armSound } from './components/armSound'
 import ProjectCard from './components/ProjectCard'
 import { MagneticButton, SquashToggle, TabPill, ProgressButton, OriginMenu } from './components/Micro'
+import { AvailabilityPill, StatsBar, SocialRow, ScrollIndicator } from './components/HeroBits'
 import { projects, skills } from './data'
 
 gsap.registerPlugin(ScrollTrigger)
@@ -97,9 +98,10 @@ export default function App() {
           </Canvas>
         </div>
 
-        <section className="relative z-10 mx-auto -mt-[100vh] flex min-h-screen max-w-6xl flex-col justify-center px-5 pt-24">
+        <section className="relative z-10 mx-auto -mt-[100vh] flex min-h-screen max-w-6xl flex-col justify-center px-5 pb-24 pt-28">
           <motion.div initial={reduced ? false : { opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7 }} className="max-w-lg">
-            <p className="mb-3 font-semibold text-accent-cyan">Hi, I'm</p>
+            <AvailabilityPill reduced={reduced} />
+            <p className="mb-3 mt-6 font-semibold text-accent-cyan">Hi, I'm</p>
             <h1 className="text-6xl font-black leading-none tracking-tight sm:text-7xl">Jay Rana</h1>
             <p className="mt-5 text-xl leading-relaxed opacity-85">
               Full-Stack Developer — I build things that <span className="text-accent-cyan">remember</span>,{' '}
@@ -107,16 +109,21 @@ export default function App() {
             </p>
             <div className="mt-8 flex flex-wrap gap-4">
               <MagneticButton href="#projects" primary reduced={reduced}>View Projects</MagneticButton>
-              {/* TODO: point to hosted resume PDF when ready */}
-              <MagneticButton href="https://www.linkedin.com/in/jay-rana-77232832a/" reduced={reduced}>Download Resume</MagneticButton>
-            </div>
-            <div className="mt-10 flex flex-wrap gap-8">
-              {[['8.75', 'CGPA'], ['5+', 'projects shipped'], ['AWS', 'deployed live']].map(([v, l]) => (
-                <div key={l}><p className="text-3xl font-black">{v}</p><p className="text-sm opacity-70">{l}</p></div>
-              ))}
+              <MagneticButton href="/Jay-Rana-Resume.pdf" download="Jay-Rana-Resume.pdf" reduced={reduced}>Download Resume</MagneticButton>
             </div>
           </motion.div>
-          <p className="mt-16 animate-bounce text-sm opacity-60">Scroll — watch the arm assemble my work ↓</p>
+          <motion.div
+            initial={reduced ? false : { opacity: 0, y: 24 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.7, delay: reduced ? 0 : 0.15 }}
+            className="mt-10 max-w-2xl"
+          >
+            <StatsBar />
+            <div className="mt-7">
+              <SocialRow />
+            </div>
+          </motion.div>
+          <ScrollIndicator reduced={reduced} />
         </section>
 
         <section id="about" className="relative z-10 mx-auto max-w-6xl px-5 py-28">
@@ -169,8 +176,9 @@ export default function App() {
         </form>
       </section>
 
-      <footer className="relative z-10 border-t border-white/10 py-8 text-center text-sm opacity-60">
-        Built by Jay Rana · React Three Fiber robot arm, assembled on scroll
+      <footer className="relative z-10 border-t border-white/10 px-5 py-10 text-center text-sm">
+        <SocialRow centered />
+        <p className="mt-6 opacity-60">Built by Jay Rana · React Three Fiber robot arm, assembled on scroll</p>
       </footer>
     </div>
   )

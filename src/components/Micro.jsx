@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { motion, useMotionValue, useSpring, useTransform, AnimatePresence } from 'framer-motion'
 
 // Magnetic button: leans toward cursor, label leans further.
-export function MagneticButton({ children, href, primary, reduced }) {
+export function MagneticButton({ children, href, primary, reduced, download }) {
   const ref = useRef(null)
   const x = useMotionValue(0), y = useMotionValue(0)
   const sx = useSpring(x, { stiffness: 180, damping: 14 }), sy = useSpring(y, { stiffness: 180, damping: 14 })
@@ -15,7 +15,7 @@ export function MagneticButton({ children, href, primary, reduced }) {
   }
   const reset = () => { x.set(0); y.set(0) }
   return (
-    <motion.a ref={ref} href={href} onMouseMove={onMove} onMouseLeave={reset}
+    <motion.a ref={ref} href={href} download={download} onMouseMove={onMove} onMouseLeave={reset}
       style={{ x: sx, y: sy }}
       className={`inline-block rounded-full px-7 py-3 font-semibold transition-shadow ${primary
         ? 'bg-gradient-to-r from-accent-cyan to-accent-violet text-white shadow-lg shadow-accent-cyan/30'

@@ -22,6 +22,5 @@ button-to-progress (contact submit, opens mailto) · origin-aware mobile menu ·
 velocity tilt (cards) · toggle squash (dark/light).
 
 ## TODO
-- [ ] Point "Download Resume" to a hosted resume PDF (currently links to LinkedIn).
 - [ ] Deploy (AWS Amplify Gen 3 $0 Basic was the candidate) — not deployed yet.
 - [ ] Optional: project screenshots on cards; code-split Three.js chunk (~480 kB gzip).
