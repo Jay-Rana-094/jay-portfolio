@@ -176,10 +176,10 @@ export default function App() {
           className={`relative z-10 mx-auto max-w-6xl px-5 ${reduced ? '' : 'lg:h-[480vh]'}`}>
           <div className={reduced
             ? 'py-28'
-            : 'py-28 lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:justify-center lg:py-14'}>
-            <h2 className="text-4xl font-black">Projects <span className="text-accent-cyan">assembled</span></h2>
-            <p className="mt-2 opacity-70">Keep scrolling — the arm picks each card from its rack and places it in the grid.</p>
-            <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:mt-6 lg:w-[62%] lg:gap-4">
+            : 'py-28 lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:justify-center lg:pb-6 lg:pt-24'}>
+            <h2 className="text-4xl font-black lg:text-3xl">Projects <span className="text-accent-cyan">assembled</span></h2>
+            <p className="mt-2 opacity-70 lg:mt-1">Keep scrolling — the arm picks each card from its rack and places it in the grid.</p>
+            <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:mt-4 lg:w-[62%] lg:gap-3">
               {projects.map((p, i) => <ProjectCard key={p.name} project={p} index={i} reduced={reduced} progress={progress} slotScreen={slotScreen} />)}
             </div>
           </div>

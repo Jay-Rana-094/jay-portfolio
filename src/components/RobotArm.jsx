@@ -757,6 +757,26 @@ export default function RobotArm({ progress, reduced, slotScreen }) {
         card.scale.setScalar(1)
       }
 
+      // after placement + DOM landing, fade the 3D card out so the project
+      // isn't shown twice; scroll-up reverses (fades back before pick-up)
+      const applyFade = () => {
+        const placed = i === 0 ? 0.19 : WINDOWS[i][1]
+        const fade = smooth((p - placed) / 0.035)
+        card.visible = fade < 1
+        if (fade > 0) card.scale.multiplyScalar(1 - 0.18 * fade)
+        card.traverse((o) => {
+          if (!o.isMesh || !o.material) return
+          const m = o.material
+          if (m.userData.baseOpacity === undefined) {
+            m.userData.baseOpacity = m.opacity
+            m.userData.baseDepthWrite = m.depthWrite
+            m.transparent = true
+          }
+          m.opacity = m.userData.baseOpacity * (1 - fade)
+          m.depthWrite = fade === 0 ? m.userData.baseDepthWrite : false
+        })
+      }
+
       // publish this card's screen position for the DOM fly-to ghost
       const publishScreen = () => {
         if (!slotScreen) return
@@ -768,7 +788,7 @@ export default function RobotArm({ progress, reduced, slotScreen }) {
         }
       }
 
-      if (reduced || !heldPos) { restInSlot(); publishScreen(); return }
+      if (reduced || !heldPos) { restInSlot(); applyFade(); publishScreen(); return }
 
       if (i === 0) {
         // InterviewAce: held in hero, carried, placed, released
@@ -781,7 +801,7 @@ export default function RobotArm({ progress, reduced, slotScreen }) {
           settleToSlot(smooth((p - 0.145) / 0.045))
           card.rotation.z = 0
         } else restInSlot()
-        publishScreen()
+        applyFade(); publishScreen()
         return
       }
 
@@ -816,7 +836,7 @@ export default function RobotArm({ progress, reduced, slotScreen }) {
         card.rotation.z = 0
       } else restInSlot()
 
-      publishScreen()
+      applyFade(); publishScreen()
     })
   })
 
