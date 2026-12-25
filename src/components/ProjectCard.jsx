@@ -75,10 +75,10 @@ export default function ProjectCard({ project, index, reduced, progress, slotScr
   return (
     <>
       <motion.article ref={ref} style={reduced ? {} : { rotateX: tilt, transformPerspective: 900 }}
-        className="glass group relative overflow-hidden rounded-3xl p-6">
+        className="glass group relative overflow-hidden rounded-3xl p-6 lg:p-4 xl:p-5">
         <div className="absolute inset-x-0 top-0 h-1" style={{ background: project.color }} />
         {!reduced && (
-          <div ref={skeletonRef} aria-hidden className="pointer-events-none absolute inset-0 space-y-3 p-6">
+          <div ref={skeletonRef} aria-hidden className="pointer-events-none absolute inset-0 space-y-3 p-6 lg:p-4 xl:p-5">
             <div className="skeleton h-6 w-2/3 rounded-lg" />
             <div className="skeleton h-4 w-1/3 rounded-lg" />
             <div className="skeleton h-16 w-full rounded-lg" />
@@ -87,13 +87,13 @@ export default function ProjectCard({ project, index, reduced, progress, slotScr
           </div>
         )}
         <div ref={innerRef} style={reduced ? {} : { opacity: 0, willChange: 'transform, opacity' }}>
-          <h3 className="text-2xl font-bold">{project.name}</h3>
+          <h3 className="text-2xl font-bold lg:text-lg xl:text-xl">{project.name}</h3>
           <p className="project-tag mt-1 text-sm font-medium" style={{ color: project.color }}>{project.tag}</p>
-          <p className="mt-3 leading-relaxed opacity-80">{project.desc}</p>
-          <div className="mt-4 flex flex-wrap gap-2">
-            {project.stack.map(s => <span key={s} className="rounded-full border border-slate-900/15 dark:border-white/15 px-3 py-1 text-xs">{s}</span>)}
+          <p className="mt-3 leading-relaxed opacity-80 lg:mt-1.5 lg:text-[13px] lg:leading-snug xl:text-sm">{project.desc}</p>
+          <div className="mt-4 flex flex-wrap gap-2 lg:mt-2.5 lg:gap-1.5">
+            {project.stack.map(s => <span key={s} className="rounded-full border border-slate-900/15 dark:border-white/15 px-3 py-1 text-xs lg:px-2.5 lg:py-0.5 lg:text-[11px]">{s}</span>)}
           </div>
-          <div className="mt-5 flex gap-4 text-sm font-semibold">
+          <div className="mt-5 flex gap-4 text-sm font-semibold lg:mt-2.5">
             {project.live && <a className="text-accent-cyan hover:underline" href={project.live} target="_blank" rel="noreferrer">Live ↗</a>}
             {project.github && <a className="text-accent-violet hover:underline" href={project.github} target="_blank" rel="noreferrer">GitHub ↗</a>}
           </div>

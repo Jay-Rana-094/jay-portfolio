@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useRef, useState } from 'react'
-import { Canvas } from '@react-three/fiber'
+import { Canvas, useFrame } from '@react-three/fiber'
 import { ContactShadows, Environment, Grid, Sparkles } from '@react-three/drei'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
@@ -12,6 +12,30 @@ import { AvailabilityPill, StatsBar, SocialRow, ScrollIndicator } from './compon
 import { projects, skills } from './data'
 
 gsap.registerPlugin(ScrollTrigger)
+
+// Arm rig: hero pose (arm right-of-center, holding InterviewAce) shifts
+// further right + slightly smaller once the Projects assembly starts
+// (progress > 0 only happens inside the pinned Projects section), so the
+// arm + rack stay visible beside the left-hand DOM grid. Reverses on
+// scroll-up because it is a pure function of progress.
+function ArmRig({ progress, reduced, isMobile, children }) {
+  const ref = useRef()
+  useFrame(() => {
+    const g = ref.current
+    if (!g) return
+    const p = reduced ? 1 : progress.current
+    const k = Math.min(1, Math.max(0, p / 0.06))
+    const e = k * k * (3 - 2 * k)
+    if (isMobile) {
+      g.position.set(0, -0.9 - 0.15 * e, 0)
+      g.scale.setScalar(0.66 - 0.06 * e)
+    } else {
+      g.position.set(1.95 + 0.5 * e, -0.25 - 0.05 * e, 0)
+      g.scale.setScalar(0.96 - 0.06 * e)
+    }
+  })
+  return <group ref={ref}>{children}</group>
+}
 
 const NAV = [
   { label: 'About', href: '#about' },
@@ -30,6 +54,7 @@ export default function App() {
   const progress = useRef(reduced ? 1 : 0)
   const slotScreen = useRef([]) // 3D card screen positions, written by RobotArm
   const assembleRef = useRef(null)
+  const projectsRef = useRef(null)
 
   useEffect(() => { document.documentElement.classList.toggle('dark', dark) }, [dark])
   useEffect(() => { armSound.configure({ enabled: soundOn, reduced }) }, [soundOn, reduced])
@@ -38,9 +63,13 @@ export default function App() {
     if (reduced) { progress.current = 1; return }
     const ctx = gsap.context(() => {
       const state = { p: 0 }
+      // Progress is driven ONLY by the Projects section: p stays 0 through
+      // hero + about (arm idle-holding InterviewAce), then 0->1 across the
+      // tall pinned Projects scroll so every pick-carry-place landing is
+      // watchable inside the grid. Stays 1 after, reverses on scroll-up.
       gsap.to(state, {
         p: 1, ease: 'none',
-        scrollTrigger: { trigger: assembleRef.current, start: 'top top', end: 'bottom bottom', scrub: 0.6 },
+        scrollTrigger: { trigger: projectsRef.current, start: 'top top', end: 'bottom bottom', scrub: 0.6 },
         onUpdate: () => { progress.current = state.p },
       })
     })
@@ -89,9 +118,9 @@ export default function App() {
             <Sparkles count={isMobile ? 60 : 140} scale={[11, 6, 5]} position={[0, 1, -1.5]} size={2.2} speed={0.35} color={dark ? '#7dd3fc' : '#0284c7'} opacity={dark ? 0.7 : 0.55} />
             <Sparkles count={isMobile ? 30 : 70} scale={[10, 5, 4]} position={[1, 0.5, -2]} size={3.2} speed={0.2} color={dark ? '#c4b5fd' : '#7c3aed'} opacity={dark ? 0.55 : 0.45} />
             <Suspense fallback={null}>
-              <group position={[isMobile ? 0 : 1.95, isMobile ? -0.9 : -0.25, 0]} scale={isMobile ? 0.66 : 0.96}>
+              <ArmRig progress={progress} reduced={reduced} isMobile={isMobile}>
                 <RobotArm progress={progress} reduced={reduced} slotScreen={slotScreen} />
-              </group>
+              </ArmRig>
               {!isMobile && <Environment preset="city" />}
             </Suspense>
             <Grid position={[0, -1.62, 0]} args={[30, 30]} cellColor={dark ? '#164e63' : '#a9c4de'} sectionColor={dark ? '#155e75' : '#7ea8cc'} fadeDistance={16} infiniteGrid />
@@ -138,11 +167,21 @@ export default function App() {
           </div>
         </section>
 
-        <section id="projects" className="relative z-10 mx-auto max-w-6xl px-5 py-28">
-          <h2 className="text-4xl font-black">Projects <span className="text-accent-cyan">assembled</span></h2>
-          <p className="mt-2 opacity-70">Each card placed by the arm as you scroll.</p>
-          <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {projects.map((p, i) => <ProjectCard key={p.name} project={p} index={i} reduced={reduced} progress={progress} slotScreen={slotScreen} />)}
+        {/* Tall pinned assembly stage (lg+): grid sticks in view while the
+            arm runs all five pick-carry-place cycles beside it. Below lg the
+            grid flows normally and the cycles track the section scroll, so
+            each landing still happens as its card passes through view.
+            Reduced motion: no tall stage, everything already assembled. */}
+        <section id="projects" ref={projectsRef}
+          className={`relative z-10 mx-auto max-w-6xl px-5 ${reduced ? '' : 'lg:h-[480vh]'}`}>
+          <div className={reduced
+            ? 'py-28'
+            : 'py-28 lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:justify-center lg:py-14'}>
+            <h2 className="text-4xl font-black">Projects <span className="text-accent-cyan">assembled</span></h2>
+            <p className="mt-2 opacity-70">Keep scrolling — the arm picks each card from its rack and places it in the grid.</p>
+            <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:mt-6 lg:w-[62%] lg:gap-4">
+              {projects.map((p, i) => <ProjectCard key={p.name} project={p} index={i} reduced={reduced} progress={progress} slotScreen={slotScreen} />)}
+            </div>
           </div>
         </section>
       </div>

@@ -539,7 +539,8 @@ function Platform() {
 
 /* ---------- choreography ----------
    Cards never materialize at the gripper or slot. InterviewAce starts held
-   in the hero; the other four wait stacked in a rack BEHIND the arm
+   in the hero and stays held through About; all five placements happen
+   inside the pinned Projects stage. The other four wait in a rack BEHIND the arm
    (back-left, z<0). Per card, on scroll: base turns to the rack, arm
    reaches back/down, gripper opens -> closes on the card's top edge,
    lifts it out, swings around carrying it (locked to the gripper tip),
@@ -569,7 +570,8 @@ const SLOT_TIP = [
   { hover: [2.964, -0.241, -1.905, -0.254], place: [2.964, -0.590, -2.079,  0.269] }, // SentinelAI
   { hover: [1.396,  0.242, -0.481, -1.411], place: [1.396,  0.311, -0.652, -1.459] }, // AirSketch
 ]
-// scroll windows per rack card (cards 1..4); IA places 0..0.19, present 0.93..1
+// assembly windows per rack card (cards 1..4); IA places 0..0.19, present 0.93..1
+// (progress = Projects-section scroll only; see App.jsx)
 const WINDOWS = [null, [0.19, 0.375], [0.375, 0.56], [0.56, 0.745], [0.745, 0.93]]
 // sub-steps inside a window: turn, descend, close, lift, swing, place, release, retract
 const SUB = { hover: 0.2, pick: 0.34, close: 0.42, lift: 0.55, slotHover: 0.78, place: 0.88, release: 0.94 }
@@ -755,7 +757,18 @@ export default function RobotArm({ progress, reduced, slotScreen }) {
         card.scale.setScalar(1)
       }
 
-      if (reduced || !heldPos) { restInSlot(); return }
+      // publish this card's screen position for the DOM fly-to ghost
+      const publishScreen = () => {
+        if (!slotScreen) return
+        card.updateWorldMatrix(true, false)
+        const v = card.getWorldPosition(projV).project(state.camera)
+        slotScreen.current[i] = {
+          x: (v.x * 0.5 + 0.5) * state.size.width,
+          y: (-v.y * 0.5 + 0.5) * state.size.height,
+        }
+      }
+
+      if (reduced || !heldPos) { restInSlot(); publishScreen(); return }
 
       if (i === 0) {
         // InterviewAce: held in hero, carried, placed, released
@@ -768,6 +781,7 @@ export default function RobotArm({ progress, reduced, slotScreen }) {
           settleToSlot(smooth((p - 0.145) / 0.045))
           card.rotation.z = 0
         } else restInSlot()
+        publishScreen()
         return
       }
 
@@ -802,15 +816,7 @@ export default function RobotArm({ progress, reduced, slotScreen }) {
         card.rotation.z = 0
       } else restInSlot()
 
-      // publish this card's screen position for the DOM fly-to ghost
-      if (slotScreen) {
-        card.updateWorldMatrix(true, false)
-        const v = card.getWorldPosition(projV).project(state.camera)
-        slotScreen.current[i] = {
-          x: (v.x * 0.5 + 0.5) * state.size.width,
-          y: (-v.y * 0.5 + 0.5) * state.size.height,
-        }
-      }
+      publishScreen()
     })
   })
 
