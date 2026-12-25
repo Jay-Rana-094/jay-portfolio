@@ -29,11 +29,77 @@ const CARD_POSES = [
 ]
 
 /* ---------- materials ---------- */
-const White = (p) => <meshPhysicalMaterial color="#eef2f7" roughness={0.28} metalness={0.35} clearcoat={0.7} clearcoatRoughness={0.25} {...p} />
-const Orange = (p) => <meshPhysicalMaterial color="#f97316" roughness={0.32} metalness={0.45} clearcoat={0.5} {...p} />
-const DarkMetal = (p) => <meshStandardMaterial color="#1b2436" roughness={0.38} metalness={0.85} {...p} />
-const BlackRubber = (p) => <meshStandardMaterial color="#0b0f1a" roughness={0.75} metalness={0.2} {...p} />
-const Chrome = (p) => <meshStandardMaterial color="#cbd5e1" roughness={0.15} metalness={1} {...p} />
+// subtle painted-metal roughness variation so shells don't read as flat CG
+let _roughTex = null
+function roughTexture() {
+  if (_roughTex) return _roughTex
+  const c = document.createElement('canvas'); c.width = c.height = 256
+  const ctx = c.getContext('2d')
+  ctx.fillStyle = '#8a8a8a'; ctx.fillRect(0, 0, 256, 256)
+  for (let i = 0; i < 5200; i++) {
+    const v = 105 + Math.random() * 70
+    ctx.fillStyle = `rgb(${v},${v},${v})`
+    ctx.fillRect(Math.random() * 256, Math.random() * 256, 1 + Math.random() * 2, 1 + Math.random() * 2)
+  }
+  for (let i = 0; i < 26; i++) { // faint scuffs
+    ctx.strokeStyle = 'rgba(190,190,190,0.35)'; ctx.lineWidth = 1
+    ctx.beginPath()
+    const x = Math.random() * 256, y = Math.random() * 256
+    ctx.moveTo(x, y); ctx.lineTo(x + 14 - Math.random() * 28, y + 6 - Math.random() * 12); ctx.stroke()
+  }
+  _roughTex = new THREE.CanvasTexture(c)
+  _roughTex.wrapS = _roughTex.wrapT = THREE.RepeatWrapping
+  _roughTex.repeat.set(3, 3)
+  return _roughTex
+}
+const White = (p) => <meshPhysicalMaterial color="#eef2f7" roughness={0.62} roughnessMap={roughTexture()} metalness={0.32} clearcoat={0.75} clearcoatRoughness={0.28} {...p} />
+const Orange = (p) => <meshPhysicalMaterial color="#f97316" roughness={0.55} roughnessMap={roughTexture()} metalness={0.42} clearcoat={0.55} clearcoatRoughness={0.3} {...p} />
+const DarkMetal = (p) => <meshStandardMaterial color="#1b2436" roughness={0.42} metalness={0.85} {...p} />
+const BlackRubber = (p) => <meshStandardMaterial color="#0b0f1a" roughness={0.78} metalness={0.2} {...p} />
+const Chrome = (p) => <meshStandardMaterial color="#dbe4f0" roughness={0.13} metalness={1} {...p} />
+const Steel = (p) => <meshStandardMaterial color="#64748b" roughness={0.34} metalness={0.95} {...p} />
+
+/* ---------- decal textures (labels / warning stripes) ---------- */
+function makeDecalTexture(draw, w = 256, h = 128) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h
+  draw(c.getContext('2d'), w, h)
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8
+  return tex
+}
+const _decalCache = {}
+const labelTexture = (title, sub, accent = '#f97316') => _decalCache[title + sub] ??= makeDecalTexture((ctx, w, h) => {
+  ctx.fillStyle = '#101827'; ctx.fillRect(0, 0, w, h)
+  ctx.fillStyle = accent; ctx.fillRect(0, 0, 10, h)
+  ctx.strokeStyle = 'rgba(148,163,184,0.55)'; ctx.lineWidth = 3; ctx.strokeRect(4, 4, w - 8, h - 8)
+  ctx.fillStyle = '#f1f5f9'; ctx.font = '700 44px system-ui, sans-serif'
+  ctx.fillText(title, 28, 58)
+  ctx.fillStyle = '#94a3b8'; ctx.font = '600 27px system-ui, sans-serif'
+  ctx.fillText(sub, 28, 98)
+})
+const warningTexture = () => _decalCache.warn ??= makeDecalTexture((ctx, w, h) => {
+  ctx.fillStyle = '#f59e0b'; ctx.fillRect(0, 0, w, h)
+  ctx.fillStyle = '#111827'
+  for (let x = -h; x < w; x += 44) {
+    ctx.beginPath(); ctx.moveTo(x, h); ctx.lineTo(x + 22, h); ctx.lineTo(x + 22 + h, 0); ctx.lineTo(x + h, 0); ctx.closePath(); ctx.fill()
+  }
+}, 256, 64)
+function Decal({ texture, size = [0.3, 0.15], position, rotation = [0, 0, 0] }) {
+  return (
+    <mesh position={position} rotation={rotation}>
+      <planeGeometry args={size} />
+      <meshStandardMaterial map={texture} roughness={0.5} metalness={0.25} polygonOffset polygonOffsetFactor={-2} />
+    </mesh>
+  )
+}
+function Screw({ position, rotation = [Math.PI / 2, 0, 0], r = 0.016 }) {
+  return (
+    <group position={position} rotation={rotation}>
+      <mesh><cylinderGeometry args={[r, r, 0.012, 16]} /><Steel /></mesh>
+      <mesh position={[0, 0.007, 0]}><boxGeometry args={[r * 1.5, 0.004, r * 0.32]} /><DarkMetal /></mesh>
+    </group>
+  )
+}
 
 /* ---------- glass card texture ---------- */
 function roundRect(ctx, x, y, w, h, r) {
@@ -160,27 +226,50 @@ function Card3D({ project, innerRef }) {
 
 /* ---------- arm parts ---------- */
 function JointDisc({ radius = 0.3, width = 0.5 }) {
-  const bolts = Array.from({ length: 6 }, (_, i) => (i / 6) * Math.PI * 2)
+  const bolts = Array.from({ length: 8 }, (_, i) => (i / 8) * Math.PI * 2)
   return (
     <group>
+      {/* main housing barrel + stepped shoulders */}
       <mesh rotation={[Math.PI / 2, 0, 0]} castShadow>
-        <cylinderGeometry args={[radius, radius, width, 40]} /><White />
+        <cylinderGeometry args={[radius, radius, width * 0.72, 48]} /><White />
+      </mesh>
+      {[1, -1].map((s) => (
+        <mesh key={s} rotation={[Math.PI / 2, 0, 0]} position={[0, 0, s * width * 0.42]} castShadow>
+          <cylinderGeometry args={[radius * 0.9, radius * 0.97, width * 0.18, 48]} /><White />
+        </mesh>
+      ))}
+      {/* orange accent band around barrel */}
+      <mesh rotation={[0, 0, 0]}>
+        <torusGeometry args={[radius * 1.005, radius * 0.055, 12, 56]} /><Orange />
       </mesh>
       {[width / 2, -width / 2].map((z) => (
         <group key={z} position={[0, 0, z]}>
-          <mesh>
-            <torusGeometry args={[radius * 0.82, radius * 0.14, 14, 40]} /><Orange />
+          {/* side plate */}
+          <mesh rotation={[Math.PI / 2, 0, 0]} castShadow>
+            <cylinderGeometry args={[radius * 0.88, radius * 0.88, 0.035, 48]} />
+            <meshPhysicalMaterial color="#dbe4ef" roughness={0.5} roughnessMap={roughTexture()} metalness={0.35} clearcoat={0.6} />
           </mesh>
-          <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, 0, z > 0 ? 0.012 : -0.012]}>
-            <cylinderGeometry args={[radius * 0.52, radius * 0.52, 0.03, 32]} /><DarkMetal />
+          <mesh position={[0, 0, z > 0 ? 0.02 : -0.02]}>
+            <torusGeometry args={[radius * 0.78, radius * 0.13, 14, 48]} /><Orange />
           </mesh>
-          <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, 0, z > 0 ? 0.035 : -0.035]}>
-            <cylinderGeometry args={[radius * 0.2, radius * 0.2, 0.03, 24]} /><Chrome />
+          <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, 0, z > 0 ? 0.028 : -0.028]}>
+            <cylinderGeometry args={[radius * 0.5, radius * 0.56, 0.045, 40]} /><DarkMetal />
+          </mesh>
+          {/* grease cap + hex center */}
+          <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, 0, z > 0 ? 0.055 : -0.055]}>
+            <cylinderGeometry args={[radius * 0.2, radius * 0.2, 0.04, 6]} /><Chrome />
           </mesh>
           {bolts.map((a) => (
             <mesh key={a} rotation={[Math.PI / 2, 0, 0]}
-              position={[Math.cos(a) * radius * 0.68, Math.sin(a) * radius * 0.68, z > 0 ? 0.02 : -0.02]}>
-              <cylinderGeometry args={[radius * 0.07, radius * 0.07, 0.035, 6]} /><DarkMetal />
+              position={[Math.cos(a) * radius * 0.68, Math.sin(a) * radius * 0.68, z > 0 ? 0.032 : -0.032]}>
+              <cylinderGeometry args={[radius * 0.062, radius * 0.062, 0.04, 6]} /><Steel />
+            </mesh>
+          ))}
+          {/* tick marks on side plate */}
+          {bolts.map((a) => (
+            <mesh key={`t${a}`} rotation={[0, 0, a]}
+              position={[Math.cos(a) * radius * 0.84, Math.sin(a) * radius * 0.84, z > 0 ? 0.022 : -0.022]}>
+              <boxGeometry args={[radius * 0.1, 0.012, 0.008]} /><DarkMetal />
             </mesh>
           ))}
         </group>
@@ -189,45 +278,162 @@ function JointDisc({ radius = 0.3, width = 0.5 }) {
   )
 }
 
-function Segment({ length, rTop, rBottom }) {
+function Segment({ length, rTop, rBottom, label, sub }) {
+  const labelTex = useMemo(() => labelTexture(label, sub), [label, sub])
+  const warnTex = useMemo(() => warningTexture(), [])
+  const rMid = (rTop + rBottom) / 2
   return (
     <group position={[0, length / 2, 0]}>
-      {/* tapered shell */}
-      <mesh castShadow scale={[1, 1, 0.78]}>
-        <cylinderGeometry args={[rTop, rBottom, length, 36]} /><White />
+      {/* tapered main shell, slightly flattened front-to-back */}
+      <mesh castShadow scale={[1, 1, 0.82]}>
+        <cylinderGeometry args={[rTop, rBottom, length, 44]} /><White />
       </mesh>
-      {/* front panel */}
-      <RoundedBox args={[rBottom * 1.15, length * 0.72, 0.05]} radius={0.03}
-        position={[0, 0, rBottom * 0.72]} castShadow>
-        <meshPhysicalMaterial color="#dbe4ef" roughness={0.35} metalness={0.3} clearcoat={0.6} />
-      </RoundedBox>
-      {/* orange stripe */}
-      <mesh position={[rBottom * 0.82, 0, rBottom * 0.35]} rotation={[0, 0.5, 0]}>
-        <boxGeometry args={[0.045, length * 0.62, 0.02]} /><Orange />
+      {/* side cheek shells -> chunky model look */}
+      {[1, -1].map((s) => (
+        <RoundedBox key={s} args={[0.09, length * 0.78, rMid * 1.25]} radius={0.04}
+          position={[s * rMid * 0.88, -length * 0.02, 0]} castShadow>
+          <White />
+        </RoundedBox>
+      ))}
+      {/* bottom + top collars */}
+      <mesh position={[0, -length * 0.46, 0]} scale={[1, 1, 0.82]}>
+        <cylinderGeometry args={[rBottom * 1.04, rBottom * 1.1, 0.13, 44]} /><DarkMetal />
       </mesh>
-      {/* vents */}
-      {[-0.18, 0, 0.18].map((dy) => (
-        <mesh key={dy} position={[-rBottom * 0.32, dy * length, rBottom * 0.76]}>
-          <boxGeometry args={[rBottom * 0.5, 0.025, 0.015]} /><DarkMetal />
+      <mesh position={[0, length * 0.44, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[1, 0.82, 1]}>
+        <torusGeometry args={[rTop * 1.03, 0.032, 12, 48]} /><Orange />
+      </mesh>
+      {/* panel seams */}
+      {[-0.28, 0.05, 0.3].map((fy) => (
+        <mesh key={fy} position={[0, fy * length, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[1, 0.82, 1]}>
+          <torusGeometry args={[(rBottom + (rTop - rBottom) * (fy + 0.5)) * 1.002, 0.008, 8, 48]} />
+          <meshStandardMaterial color="#94a3b8" roughness={0.6} metalness={0.5} />
         </mesh>
       ))}
-      {/* ring near top */}
-      <mesh position={[0, length * 0.42, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[1, 0.78, 1]}>
-        <torusGeometry args={[rTop * 1.02, 0.022, 12, 40]} /><Orange />
+      {/* front access hatch with screws */}
+      <RoundedBox args={[rBottom * 1.25, length * 0.5, 0.055]} radius={0.035}
+        position={[0, length * 0.08, rMid * 0.78]} castShadow>
+        <meshPhysicalMaterial color="#dbe4ef" roughness={0.55} roughnessMap={roughTexture()} metalness={0.3} clearcoat={0.65} />
+      </RoundedBox>
+      {[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sy]) => (
+        <Screw key={`${sx}${sy}`} r={0.017}
+          position={[sx * rBottom * 0.52, length * 0.08 + sy * length * 0.21, rMid * 0.78 + 0.032]} />
+      ))}
+      {/* hatch handle */}
+      <mesh position={[0, length * 0.08, rMid * 0.78 + 0.045]} rotation={[0, 0, Math.PI / 2]}>
+        <torusGeometry args={[0.055, 0.012, 10, 24, Math.PI]} /><DarkMetal />
       </mesh>
+      {/* label + warning decals */}
+      <Decal texture={labelTex} size={[rBottom * 1.05, rBottom * 0.52]}
+        position={[0, -length * 0.3, rBottom * 0.84]} />
+      <Decal texture={warnTex} size={[rBottom * 1.3, 0.07]}
+        position={[0, length * 0.38, rTop * 0.88]} />
+      {/* orange side stripe */}
+      <mesh position={[rMid * 0.97, 0, rMid * 0.42]} rotation={[0, 0.45, 0]}>
+        <boxGeometry args={[0.055, length * 0.6, 0.02]} /><Orange />
+      </mesh>
+      {/* vents */}
+      {[-0.14, -0.07, 0, 0.07, 0.14].map((dy) => (
+        <mesh key={dy} position={[-rMid * 0.95, dy * length - length * 0.05, rMid * 0.4]} rotation={[0, -0.5, 0]}>
+          <boxGeometry args={[0.02, 0.028, rMid * 0.55]} /><DarkMetal />
+        </mesh>
+      ))}
     </group>
   )
 }
 
-function Cable({ points, radius = 0.035, color = '#0b0f1a' }) {
-  const geo = useMemo(() => {
+function Cable({ points, radius = 0.035, color = '#0b0f1a', corrugated = true }) {
+  const { geo, rings, ends } = useMemo(() => {
     const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)))
-    return new THREE.TubeGeometry(curve, 40, radius, 10, false)
-  }, [points, radius])
+    const geo = new THREE.TubeGeometry(curve, 48, radius, 10, false)
+    const rings = []
+    if (corrugated) {
+      const n = Math.max(8, Math.floor(curve.getLength() / 0.09))
+      for (let i = 1; i < n; i++) {
+        const u = i / n
+        const pos = curve.getPointAt(u)
+        const tan = curve.getTangentAt(u)
+        const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), tan)
+        rings.push({ pos, quat })
+      }
+    }
+    const ends = [0, 1].map((u) => {
+      const pos = curve.getPointAt(u)
+      const tan = curve.getTangentAt(u)
+      const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), tan)
+      return { pos, quat }
+    })
+    return { geo, rings, ends }
+  }, [points, radius, corrugated])
   return (
-    <mesh geometry={geo} castShadow>
-      <meshStandardMaterial color={color} roughness={0.6} metalness={0.3} />
-    </mesh>
+    <group>
+      <mesh geometry={geo} castShadow>
+        <meshStandardMaterial color={color} roughness={0.62} metalness={0.3} />
+      </mesh>
+      {/* corrugation rings */}
+      {rings.map((r, i) => (
+        <mesh key={i} position={r.pos} quaternion={r.quat}>
+          <torusGeometry args={[radius * 1.02, radius * 0.22, 8, 18]} />
+          <meshStandardMaterial color={color} roughness={0.7} metalness={0.25} />
+        </mesh>
+      ))}
+      {/* metal connectors + clamps at both ends */}
+      {ends.map((e, i) => (
+        <group key={i} position={e.pos} quaternion={e.quat}>
+          <mesh castShadow><cylinderGeometry args={[radius * 1.55, radius * 1.55, radius * 3.2, 18]} /><Steel /></mesh>
+          <mesh position={[0, radius * 1.1, 0]} rotation={[Math.PI / 2, 0, 0]}>
+            <torusGeometry args={[radius * 1.55, radius * 0.3, 8, 20]} /><Orange />
+          </mesh>
+          <mesh position={[0, -radius * 1.2, 0]}><cylinderGeometry args={[radius * 1.25, radius * 1.25, radius * 0.9, 6]} /><DarkMetal /></mesh>
+        </group>
+      ))}
+    </group>
+  )
+}
+
+/* Hydraulic piston stretched between two anchor points (in different joint
+   groups). Re-aimed every frame, so the chrome rod genuinely extends and
+   retracts as the joint angle changes. Rendered in root space. */
+function DynamicPiston({ aRef, bRef, rootRef, barrelR = 0.075 }) {
+  const group = useRef(), barrel = useRef(), rod = useRef(), collar = useRef(), clevisB = useRef()
+  const va = useMemo(() => new THREE.Vector3(), [])
+  const vb = useMemo(() => new THREE.Vector3(), [])
+  const dir = useMemo(() => new THREE.Vector3(), [])
+  const up = useMemo(() => new THREE.Vector3(0, 1, 0), [])
+  useFrame(() => {
+    if (!aRef.current || !bRef.current || !rootRef.current || !group.current) return
+    aRef.current.updateWorldMatrix(true, false)
+    bRef.current.updateWorldMatrix(true, false)
+    rootRef.current.worldToLocal(aRef.current.getWorldPosition(va))
+    rootRef.current.worldToLocal(bRef.current.getWorldPosition(vb))
+    dir.subVectors(vb, va)
+    const len = Math.max(dir.length(), 0.05)
+    group.current.position.copy(va)
+    group.current.quaternion.setFromUnitVectors(up, dir.normalize())
+    const barrelLen = len * 0.52
+    const rodLen = len - barrelLen * 0.82
+    if (barrel.current) { barrel.current.scale.y = barrelLen; barrel.current.position.y = barrelLen / 2 }
+    if (collar.current) collar.current.position.y = barrelLen
+    if (rod.current) { rod.current.scale.y = rodLen; rod.current.position.y = barrelLen * 0.82 + rodLen / 2 }
+    if (clevisB.current) clevisB.current.position.y = len
+  })
+  return (
+    <group ref={group}>
+      {/* clevis at anchor A */}
+      <mesh castShadow><sphereGeometry args={[barrelR * 1.05, 18, 14]} /><DarkMetal /></mesh>
+      <mesh ref={barrel} castShadow>
+        <cylinderGeometry args={[barrelR, barrelR * 1.12, 1, 24]} /><Orange />
+      </mesh>
+      <mesh ref={collar} rotation={[Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[barrelR * 1.02, barrelR * 0.32, 10, 24]} /><DarkMetal />
+      </mesh>
+      <mesh ref={rod} castShadow>
+        <cylinderGeometry args={[barrelR * 0.48, barrelR * 0.48, 1, 18]} /><Chrome />
+      </mesh>
+      <group ref={clevisB}>
+        <mesh castShadow><sphereGeometry args={[barrelR * 0.9, 18, 14]} /><DarkMetal /></mesh>
+        <mesh rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[barrelR * 0.75, barrelR * 0.3, 8, 20]} /><Steel /></mesh>
+      </group>
+    </group>
   )
 }
 
@@ -235,14 +441,34 @@ function Finger({ angle, gripRef }) {
   return (
     <group rotation={[0, angle, 0]}>
       <group ref={gripRef} position={[0.13, 0.1, 0]}>
-        <RoundedBox args={[0.07, 0.3, 0.09]} radius={0.025} position={[0, 0.13, 0]} rotation={[0, 0, 0.18]} castShadow>
+        {/* knuckle housing + pivot pin */}
+        <RoundedBox args={[0.13, 0.16, 0.14]} radius={0.04} position={[0, 0.02, 0]} castShadow>
           <DarkMetal />
         </RoundedBox>
-        <RoundedBox args={[0.06, 0.24, 0.08]} radius={0.02} position={[-0.07, 0.36, 0]} rotation={[0, 0, 0.55]} castShadow>
-          <Chrome />
+        <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, 0.06, 0]}>
+          <cylinderGeometry args={[0.045, 0.045, 0.17, 20]} /><Chrome />
+        </mesh>
+        <mesh position={[0, 0.06, 0.09]}><cylinderGeometry args={[0.028, 0.028, 0.025, 6]} /><Steel /></mesh>
+        {/* proximal link */}
+        <RoundedBox args={[0.09, 0.34, 0.11]} radius={0.03} position={[-0.01, 0.2, 0]} rotation={[0, 0, 0.16]} castShadow>
+          <White />
         </RoundedBox>
-        <mesh position={[-0.13, 0.45, 0]} rotation={[0, 0, 0.9]}>
-          <boxGeometry args={[0.035, 0.12, 0.07]} /><Orange />
+        <mesh position={[0.045, 0.2, 0]} rotation={[0, 0, 0.16]}>
+          <boxGeometry args={[0.02, 0.24, 0.06]} /><Orange />
+        </mesh>
+        {/* middle knuckle */}
+        <mesh rotation={[Math.PI / 2, 0, 0]} position={[-0.065, 0.36, 0]}>
+          <cylinderGeometry args={[0.055, 0.055, 0.12, 20]} /><DarkMetal />
+        </mesh>
+        {/* distal link + padded fingertip */}
+        <RoundedBox args={[0.075, 0.26, 0.095]} radius={0.025} position={[-0.12, 0.44, 0]} rotation={[0, 0, 0.55]} castShadow>
+          <Steel />
+        </RoundedBox>
+        <RoundedBox args={[0.045, 0.16, 0.1]} radius={0.02} position={[-0.185, 0.47, 0]} rotation={[0, 0, 0.85]} castShadow>
+          <BlackRubber />
+        </RoundedBox>
+        <mesh position={[-0.16, 0.52, 0]} rotation={[0, 0, 0.9]}>
+          <boxGeometry args={[0.04, 0.1, 0.08]} /><Orange />
         </mesh>
       </group>
     </group>
@@ -357,6 +583,7 @@ function poseAt(p) {
 export default function RobotArm({ progress, reduced }) {
   const root = useRef(), base = useRef(), shoulder = useRef(), elbow = useRef(), wrist = useRef(), tip = useRef()
   const fingers = [useRef(), useRef(), useRef()]
+  const pistonAnchors = [useRef(), useRef(), useRef(), useRef(), useRef(), useRef()]
   const cards = [useRef(), useRef(), useRef(), useRef(), useRef()]
   const tmp = useMemo(() => new THREE.Vector3(), [])
   const slotV = useMemo(() => new THREE.Vector3(), [])
@@ -433,50 +660,88 @@ export default function RobotArm({ progress, reduced }) {
       <OrbitRing radius={2.95} tilt={[1.45, -0.3, -0.2]} color="#a78bfa" speed={-0.035} reduced={reduced} count={84} />
 
       <group ref={base}>
-        {/* pedestal */}
-        <mesh position={[0, 0.3, 0]} castShadow>
-          <cylinderGeometry args={[0.4, 0.58, 0.6, 40]} /><White />
+        {/* pedestal — wide, layered, bolted flange */}
+        <mesh position={[0, 0.05, 0]} castShadow receiveShadow>
+          <cylinderGeometry args={[0.72, 0.8, 0.12, 48]} /><DarkMetal />
         </mesh>
-        <mesh position={[0, 0.08, 0]} rotation={[Math.PI / 2, 0, 0]}>
-          <torusGeometry args={[0.55, 0.045, 14, 48]} /><Orange />
+        {Array.from({ length: 10 }, (_, i) => (i / 10) * Math.PI * 2).map((a) => (
+          <mesh key={a} position={[Math.cos(a) * 0.66, 0.12, Math.sin(a) * 0.66]}>
+            <cylinderGeometry args={[0.032, 0.032, 0.035, 6]} /><Steel />
+          </mesh>
+        ))}
+        <mesh position={[0, 0.34, 0]} castShadow>
+          <cylinderGeometry args={[0.47, 0.66, 0.52, 48]} /><White />
         </mesh>
-        <mesh position={[0, 0.58, 0]}>
-          <cylinderGeometry args={[0.44, 0.44, 0.12, 40]} /><DarkMetal />
+        <mesh position={[0, 0.14, 0]} rotation={[Math.PI / 2, 0, 0]}>
+          <torusGeometry args={[0.63, 0.05, 14, 56]} /><Orange />
         </mesh>
-        {/* pedestal panel + status lights */}
-        <RoundedBox args={[0.34, 0.3, 0.04]} radius={0.03} position={[0, 0.3, 0.47]}>
+        <mesh position={[0, 0.52, 0]} rotation={[Math.PI / 2, 0, 0]}>
+          <torusGeometry args={[0.5, 0.022, 12, 52]} />
+          <meshStandardMaterial color="#94a3b8" roughness={0.6} metalness={0.5} />
+        </mesh>
+        <mesh position={[0, 0.62, 0]} castShadow>
+          <cylinderGeometry args={[0.5, 0.5, 0.14, 48]} /><DarkMetal />
+        </mesh>
+        {/* pedestal panel + status lights + label plate */}
+        <RoundedBox args={[0.42, 0.36, 0.05]} radius={0.035} position={[0, 0.34, 0.55]} castShadow>
           <DarkMetal />
         </RoundedBox>
         {['#22d3ee', '#f97316', '#34d399'].map((c, i) => (
-          <mesh key={c} position={[-0.1 + i * 0.1, 0.36, 0.5]}>
-            <sphereGeometry args={[0.028, 12, 12]} />
+          <mesh key={c} position={[-0.12 + i * 0.12, 0.43, 0.585]}>
+            <sphereGeometry args={[0.032, 14, 14]} />
             <meshBasicMaterial color={c} toneMapped={false} />
           </mesh>
         ))}
-        <mesh position={[0, 0.22, 0.5]}>
-          <boxGeometry args={[0.24, 0.03, 0.01]} />
-          <meshBasicMaterial color="#22d3ee" transparent opacity={0.8} />
+        <mesh position={[0, 0.34, 0.585]}>
+          <boxGeometry args={[0.3, 0.035, 0.012]} />
+          <meshBasicMaterial color="#22d3ee" transparent opacity={0.85} />
+        </mesh>
+        <Decal texture={labelTexture('JR-01', '6-AXIS · 25 KG')} size={[0.34, 0.17]} position={[0, 0.2, 0.585]} />
+        {/* cable port on pedestal back */}
+        <mesh position={[-0.4, 0.22, -0.42]} rotation={[Math.PI / 2.6, 0, 0.7]}>
+          <cylinderGeometry args={[0.07, 0.085, 0.16, 20]} /><DarkMetal />
+        </mesh>
+        {/* piston anchor A (shoulder lift) on pedestal */}
+        <group ref={pistonAnchors[0]} position={[-0.52, 0.28, -0.3]} />
+        <mesh position={[-0.52, 0.28, -0.3]} castShadow>
+          <boxGeometry args={[0.14, 0.2, 0.12]} /><DarkMetal />
         </mesh>
 
         <group ref={shoulder} position={[0, 0.78, 0]}>
-          <JointDisc radius={0.32} width={0.56} />
-          <Segment length={1.45} rTop={0.19} rBottom={0.26} />
-          <Cable points={[[-0.24, -0.05, -0.12], [-0.42, 0.55, -0.2], [-0.34, 1.15, -0.18], [-0.16, 1.45, -0.1]]} radius={0.04} />
-          <Cable points={[[-0.2, -0.02, 0.14], [-0.36, 0.6, 0.2], [-0.26, 1.2, 0.16]]} radius={0.022} color="#f97316" />
+          <JointDisc radius={0.4} width={0.64} />
+          <Segment length={1.45} rTop={0.25} rBottom={0.34} label="JR-01" sub="UPPER ARM" />
+          <group ref={pistonAnchors[1]} position={[-0.34, 0.72, -0.3]} />
+          <group ref={pistonAnchors[2]} position={[-0.38, 0.35, 0.3]} />
+          <Cable points={[[-0.3, -0.05, -0.16], [-0.52, 0.55, -0.26], [-0.44, 1.15, -0.24], [-0.2, 1.45, -0.14]]} radius={0.048} />
+          <Cable points={[[-0.26, -0.02, 0.18], [-0.46, 0.6, 0.26], [-0.34, 1.2, 0.2]]} radius={0.026} color="#f97316" />
 
           <group ref={elbow} position={[0, 1.45, 0]}>
-            <JointDisc radius={0.26} width={0.48} />
-            <Segment length={1.2} rTop={0.15} rBottom={0.21} />
-            <Cable points={[[-0.2, 0, -0.1], [-0.34, 0.5, -0.16], [-0.24, 1.0, -0.12], [-0.1, 1.2, -0.06]]} radius={0.032} />
+            <JointDisc radius={0.33} width={0.56} />
+            <Segment length={1.2} rTop={0.2} rBottom={0.28} label="JR-01" sub="FOREARM" />
+            <group ref={pistonAnchors[3]} position={[-0.3, 0.62, 0.3]} />
+            <group ref={pistonAnchors[4]} position={[-0.26, 0.3, -0.26]} />
+            <Cable points={[[-0.26, 0, -0.14], [-0.44, 0.5, -0.22], [-0.32, 1.0, -0.18], [-0.14, 1.2, -0.1]]} radius={0.04} />
 
             <group ref={wrist} position={[0, 1.2, 0]}>
-              <JointDisc radius={0.18} width={0.38} />
-              <mesh position={[0, 0.2, 0]} castShadow>
-                <cylinderGeometry args={[0.15, 0.19, 0.26, 32]} /><Orange />
+              <JointDisc radius={0.23} width={0.44} />
+              <group ref={pistonAnchors[5]} position={[-0.2, 0.28, -0.26]} />
+              <mesh position={[0, 0.18, 0]} castShadow>
+                <cylinderGeometry args={[0.18, 0.23, 0.28, 36]} /><Orange />
               </mesh>
-              <RoundedBox args={[0.3, 0.2, 0.3]} radius={0.05} position={[0, 0.4, 0]} castShadow>
+              <mesh position={[0, 0.05, 0]} rotation={[Math.PI / 2, 0, 0]}>
+                <torusGeometry args={[0.22, 0.028, 12, 40]} /><DarkMetal />
+              </mesh>
+              {/* palm housing */}
+              <RoundedBox args={[0.38, 0.24, 0.38]} radius={0.07} position={[0, 0.42, 0]} castShadow>
                 <DarkMetal />
               </RoundedBox>
+              <RoundedBox args={[0.42, 0.09, 0.42]} radius={0.035} position={[0, 0.33, 0]} castShadow>
+                <White />
+              </RoundedBox>
+              {[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sz]) => (
+                <Screw key={`${sx}${sz}`} r={0.02} rotation={[0, 0, 0]} position={[sx * 0.15, 0.545, sz * 0.15]} />
+              ))}
+              <Decal texture={warningTexture()} size={[0.3, 0.075]} position={[0, 0.42, 0.195]} />
               <mesh position={[0, 0.51, 0]} rotation={[Math.PI / 2, 0, 0]}>
                 <torusGeometry args={[0.13, 0.025, 12, 32]} />
                 <meshBasicMaterial color="#22d3ee" toneMapped={false} />
@@ -491,6 +756,11 @@ export default function RobotArm({ progress, reduced }) {
           </group>
         </group>
       </group>
+
+      {/* hydraulics: shoulder lift, elbow, wrist — rods track joint angles */}
+      <DynamicPiston aRef={pistonAnchors[0]} bRef={pistonAnchors[1]} rootRef={root} barrelR={0.085} />
+      <DynamicPiston aRef={pistonAnchors[2]} bRef={pistonAnchors[3]} rootRef={root} barrelR={0.07} />
+      <DynamicPiston aRef={pistonAnchors[4]} bRef={pistonAnchors[5]} rootRef={root} barrelR={0.052} />
 
       {projects.map((project, i) => (
         <Card3D key={project.name} project={project} innerRef={cards[i]} />
