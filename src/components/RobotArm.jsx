@@ -617,6 +617,53 @@ function poseAt(p) {
   return { base: mix('base'), sh: mix('sh'), el: mix('el'), wr: mix('wr'), grip: mix('grip') }
 }
 
+
+/* ---------- direct DOM-slot placement (lg+ pinned stage) ----------
+   The arm itself places each card into its DOM grid slot: DOM rect ->
+   world target on a plane toward camera, base slides (robot drives)
+   so the slot is in comfortable reach, 2-link IK aims the gripper tip
+   at the slot, carried card scales/rotates to match the DOM card.
+   No ghost flight. Below lg / reduced motion: keyframed slot poses. */
+const PLANE_Z = 0.55           // DOM slot plane, toward camera from arm base
+const TIP_ABOVE = 0.32         // gripper tip this far above slot centre (world)
+const WRIST_THETA = -1.35      // wrist axis: up-forward, palm behind card top
+const lerpAngle = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k
+
+function solveIK(T, baseX, shoulderY, s) {
+  const L1 = 1.45, L2 = 1.2
+  const r = Math.hypot(T.x - baseX, T.z) / s
+  const y = (T.y - shoulderY) / s
+  // wrist joint sits 0.93 behind tip along wrist axis
+  let Wr = r + Math.sin(WRIST_THETA) * 0.93
+  let Wy = y - Math.cos(WRIST_THETA) * 0.93
+  let D = Math.hypot(Wr, Wy)
+  const Dc = THREE.MathUtils.clamp(D, 0.7, 2.58)
+  if (D > 1e-6) { Wr *= Dc / D; Wy *= Dc / D }
+  D = Dc
+  const alpha = Math.atan2(-Wr, Wy)
+  const beta = Math.acos(THREE.MathUtils.clamp((L1 * L1 + D * D - L2 * L2) / (2 * L1 * D), -1, 1))
+  const th1 = alpha + beta // elbow back/up
+  const Er = -Math.sin(th1) * L1, Ey = Math.cos(th1) * L1
+  const th2 = Math.atan2(-(Wr - Er), Wy - Ey)
+  return { base: Math.atan2(-T.z, T.x - baseX), sh: th1, el: th2 - th1, wr: WRIST_THETA - th2 }
+}
+
+// Which card is being placed at progress p, IK blend b (0=keyframed
+// carry, 1=IK at slot) and approach offset factor a (1=hover, 0=slot).
+function directPhase(p) {
+  if (p < 0.19) return { i: 0, b: smooth((p - 0.02) / 0.08), a: 1 - smooth((p - 0.1) / 0.03) + smooth((p - 0.16) / 0.03) }
+  for (let i = 1; i <= 4; i++) {
+    const [w0, w1] = WINDOWS[i], len = w1 - w0
+    const lift = w0 + SUB.lift * len, hover = w0 + SUB.slotHover * len
+    const place = w0 + SUB.place * len, release = w0 + SUB.release * len
+    if (p < w1) {
+      if (p < lift) return { i: i - 1, b: 1 - smooth((p - w0) / (SUB.hover * len)), a: 1, returning: true }
+      return { i, b: smooth((p - lift) / (hover - lift)), a: 1 - smooth((p - hover) / (place - hover)) + smooth((p - release) / (w1 - release)) }
+    }
+  }
+  return { i: 4, b: 1 - smooth((p - 0.93) / 0.05), a: 1, returning: true }
+}
+
 /* Card rack behind the arm: dark frame, conveyor bed with rollers, guide
    rails, glowing front strip, "NEXT UP" plate. Upcoming cards wait stacked
    in it (edges peeking), next card slides to the pick position. */
@@ -679,7 +726,7 @@ function CardRack() {
   )
 }
 
-export default function RobotArm({ progress, reduced, slotScreen }) {
+export default function RobotArm({ progress, reduced, slotScreen, direct, rigState }) {
   const root = useRef(), base = useRef(), shoulder = useRef(), elbow = useRef(), wrist = useRef(), tip = useRef()
   const fingers = [useRef(), useRef(), useRef()]
   const pistonAnchors = [useRef(), useRef(), useRef(), useRef(), useRef(), useRef()]
@@ -690,16 +737,95 @@ export default function RobotArm({ progress, reduced, slotScreen }) {
   const prevPose = useRef(null)
   const smoothVel = useRef(0)
   const prevGrip = useRef(0)
+  const prevSlide = useRef(0)
+  const domEls = useRef(null)
+  const slotWorld = useRef([])
+  const unprojV = useMemo(() => new THREE.Vector3(), [])
+  const heldV = useMemo(() => new THREE.Vector3(), [])
 
   useFrame((state, delta) => {
     const p = reduced ? 1 : progress.current
     const t = reduced ? 0 : state.clock.elapsedTime
-    const pose = poseAt(p)
+    let pose = poseAt(p)
+
+    /* Direct placement: measure DOM slots, slide base, IK to slot. */
+    const useDirect = direct && !reduced && rigState?.current
+    let phase = null, slideLocal = 0
+    if (useDirect) {
+      if (!domEls.current || domEls.current.length !== 5)
+        domEls.current = document.querySelectorAll('[data-project-card]')
+      const { x: rigX, y: rigY, scale: s } = rigState.current
+      const shoulderY = rigY - 0.77 * s
+      const cam = state.camera
+      const pxPerUnit = state.size.height / (2 * (cam.position.z - PLANE_Z) * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)))
+      domEls.current.forEach((el, i) => {
+        const rect = el.getBoundingClientRect()
+        unprojV.set(
+          ((rect.left + rect.width / 2) / state.size.width) * 2 - 1,
+          -((rect.top + rect.height / 2) / state.size.height) * 2 + 1,
+          0.5,
+        ).unproject(cam)
+        const dir = unprojV.sub(cam.position)
+        const k = (PLANE_Z - cam.position.z) / dir.z
+        slotWorld.current[i] = {
+          x: cam.position.x + dir.x * k,
+          y: cam.position.y + dir.y * k,
+          z: PLANE_Z,
+          w: rect.width / pxPerUnit,
+          h: rect.height / pxPerUnit,
+        }
+      })
+      // base x that puts each slot at comfortable IK reach (robot drives)
+      const baseFor = (i) => {
+        const slot = slotWorld.current[i]
+        if (!slot) return rigX
+        const Wy = (slot.y + TIP_ABOVE - Math.cos(WRIST_THETA) * 0.93 * s - shoulderY) / s
+        const Wr = Math.sqrt(Math.max(2.35 * 2.35 - Wy * Wy, 0.09))
+        const rW = s * (Wr - Math.sin(WRIST_THETA) * 0.93)
+        const dx = Math.sqrt(Math.max(rW * rW - (PLANE_Z - 0.12) ** 2, 0.04))
+        return Math.min(rigX, slot.x + dx)
+      }
+      // slide stops: home -> each slot base (drive during carry) -> home
+      const stops = [[0, 0], [0.1, baseFor(0) - rigX]]
+      for (let i = 1; i <= 4; i++) {
+        const [w0, w1] = WINDOWS[i], len = w1 - w0
+        stops.push([w0 + SUB.lift * len, baseFor(i - 1) - rigX])
+        stops.push([w0 + SUB.slotHover * len, baseFor(i) - rigX])
+      }
+      stops.push([0.93, baseFor(4) - rigX], [1, 0])
+      let slideWorld = 0
+      for (let j = 0; j < stops.length - 1; j++) {
+        if (p <= stops[j + 1][0] || j === stops.length - 2) {
+          const [p0, v0] = stops[j], [p1, v1] = stops[j + 1]
+          slideWorld = v0 + (v1 - v0) * smooth((p - p0) / Math.max(p1 - p0, 1e-6))
+          break
+        }
+      }
+      slideLocal = slideWorld / s
+      phase = directPhase(p)
+      const slot = slotWorld.current[phase.i]
+      if (slot && phase.b > 0) {
+        const a = THREE.MathUtils.clamp(phase.a, 0, 1)
+        const T = {
+          x: slot.x + 0.65 * a,
+          y: slot.y + TIP_ABOVE + 0.5 * a,
+          z: PLANE_Z - 0.12,
+        }
+        const ik = solveIK(T, rigX + slideWorld, shoulderY, s)
+        pose = {
+          base: lerpAngle(pose.base, ik.base, phase.b),
+          sh: THREE.MathUtils.lerp(pose.sh, ik.sh, phase.b),
+          el: THREE.MathUtils.lerp(pose.el, ik.el, phase.b),
+          wr: THREE.MathUtils.lerp(pose.wr, ik.wr, phase.b),
+          grip: pose.grip,
+        }
+      }
+    }
 
     // idle life: breathing sway + wrist roll + gripper micro-movement,
     // layered on top of the scroll pose so the arm is never frozen
     const idle = reduced ? 0 : 1
-    if (root.current) root.current.position.y = -1.55 + Math.sin(t * 0.9) * 0.015 * idle
+    if (root.current) { root.current.position.y = -1.55 + Math.sin(t * 0.9) * 0.015 * idle; root.current.position.x = slideLocal }
     if (base.current) base.current.rotation.y = pose.base + Math.sin(t * 0.5) * 0.03 * idle
     if (shoulder.current) shoulder.current.rotation.z = pose.sh + Math.sin(t * 0.8) * 0.02 * idle
     if (elbow.current) elbow.current.rotation.z = pose.el + Math.sin(t * 0.65 + 1) * 0.025 * idle
@@ -719,7 +845,8 @@ export default function RobotArm({ progress, reduced, slotScreen }) {
           + Math.abs(pose.sh - prevPose.current.sh)
           + Math.abs(pose.el - prevPose.current.el)
           + Math.abs(pose.wr - prevPose.current.wr)
-        const vel = dAng / dt
+        const vel = dAng / dt + Math.abs(slideLocal - prevSlide.current) / dt * 0.35
+        prevSlide.current = slideLocal
         smoothVel.current += (vel - smoothVel.current) * 0.12
         armSound.update(smoothVel.current)
         if (prevGrip.current > 0.25 && pose.grip <= 0.25) armSound.gripEvent(true)
@@ -736,6 +863,7 @@ export default function RobotArm({ progress, reduced, slotScreen }) {
       heldPos = root.current.worldToLocal(tip.current.getWorldPosition(tmp)); heldPos.y -= HOLD_DROP
     }
 
+    if (useDirect && root.current) root.current.updateWorldMatrix(true, false)
     cards.forEach((cardRef, i) => {
       const card = cardRef.current
       if (!card) return
@@ -743,7 +871,34 @@ export default function RobotArm({ progress, reduced, slotScreen }) {
       const floatY = reduced ? 0 : Math.sin(t * 1.1 + i * 1.7) * 0.06
       card.visible = true
 
+      // direct mode: this card's DOM slot in root-local space + slot scale
+      const dSlot = useDirect ? slotWorld.current[i] : null
+      const dActive = useDirect && phase && phase.i === i ? phase.b : 0
+      let dScale = null
+      if (dSlot) {
+        const rs = rigState.current.scale
+        let sx = THREE.MathUtils.clamp(dSlot.w / (1.62 * rs), 0.8, 1.6)
+        let sy = THREE.MathUtils.clamp(dSlot.h / (1.06 * rs), 0.8, 1.6)
+        if (sx / sy > 1.18) sx = sy * 1.18
+        if (sy / sx > 1.18) sy = sx * 1.18
+        dScale = { x: sx, y: sy }
+      }
+      const slotLocal = () => root.current.worldToLocal(slotV.set(dSlot.x, dSlot.y, dSlot.z))
+      // held centre: hangs HOLD_DROP below tip in rack/carry, rises to
+      // TIP_ABOVE below tip as IK takes over so it lands on slot centre
+      const heldCentre = () => {
+        heldV.copy(heldPos)
+        if (useDirect) heldV.y += (HOLD_DROP - TIP_ABOVE / rigState.current.scale) * dActive
+        return heldV
+      }
       const settleToSlot = (k) => {
+        if (dSlot) {
+          // arm already placed it at the DOM slot; settle absorbs IK clamp
+          card.position.lerpVectors(heldCentre(), slotLocal(), k)
+          card.rotation.y = THREE.MathUtils.lerp(card.rotation.y, 0, k)
+          card.scale.set(dScale.x, dScale.y, 1)
+          return
+        }
         // blend from gripper-held position into the floating slot
         card.position.lerpVectors(heldPos, slotV.set(slot.pos[0], slot.pos[1] + floatY, slot.pos[2]), k)
         card.position.y += Math.sin(k * Math.PI) * 0.03
@@ -751,6 +906,13 @@ export default function RobotArm({ progress, reduced, slotScreen }) {
         card.scale.setScalar(1)
       }
       const restInSlot = () => {
+        if (dSlot) {
+          card.position.copy(slotLocal())
+          card.rotation.y = 0
+          card.rotation.z = 0
+          card.scale.set(dScale.x, dScale.y, 1)
+          return
+        }
         card.position.set(slot.pos[0], slot.pos[1] + floatY, slot.pos[2])
         card.rotation.y = slot.rotY + (reduced ? 0 : Math.sin(t * 0.55 + i) * 0.05)
         card.rotation.z = reduced ? 0 : Math.sin(t * 0.7 + i * 2.1) * 0.02
@@ -793,10 +955,11 @@ export default function RobotArm({ progress, reduced, slotScreen }) {
       if (i === 0) {
         // InterviewAce: held in hero, carried, placed, released
         if (p < 0.145) {
-          card.position.copy(heldPos)
-          card.rotation.y = slot.rotY
-          card.rotation.z = Math.sin(t * 1.3) * 0.03 // pendulum sway while held
-          card.scale.setScalar(1)
+          card.position.copy(heldCentre())
+          card.rotation.y = THREE.MathUtils.lerp(slot.rotY, 0, dActive)
+          card.rotation.z = Math.sin(t * 1.3) * 0.03 * (1 - dActive) // pendulum sway while held
+          if (dScale) card.scale.set(THREE.MathUtils.lerp(1, dScale.x, dActive), THREE.MathUtils.lerp(1, dScale.y, dActive), 1)
+          else card.scale.setScalar(1)
         } else if (p < 0.19) {
           settleToSlot(smooth((p - 0.145) / 0.045))
           card.rotation.z = 0
@@ -825,12 +988,15 @@ export default function RobotArm({ progress, reduced, slotScreen }) {
         card.rotation.z = 0
         card.scale.setScalar(THREE.MathUtils.lerp(0.92, 0.97, rise))
       } else if (p < releaseP) {
-        // gripped: locked to gripper tip, pendulum sway, faces viewer
-        card.position.copy(heldPos)
+        // gripped: locked to gripper tip, pendulum sway, faces viewer;
+        // direct mode grows/aligns to the DOM slot as IK takes over
+        card.position.copy(heldCentre())
         const carry = smooth((p - (w0 + SUB.lift * len)) / ((SUB.place - SUB.lift) * len))
-        card.rotation.y = THREE.MathUtils.lerp(RACK.rotY, slot.rotY, carry)
-        card.rotation.z = Math.sin(t * 1.3 + i) * 0.03
-        card.scale.setScalar(THREE.MathUtils.lerp(0.97, 1, carry))
+        card.rotation.y = THREE.MathUtils.lerp(THREE.MathUtils.lerp(RACK.rotY, slot.rotY, carry), 0, dActive)
+        card.rotation.z = Math.sin(t * 1.3 + i) * 0.03 * (1 - dActive)
+        const cs = THREE.MathUtils.lerp(0.97, 1, carry)
+        if (dScale) card.scale.set(THREE.MathUtils.lerp(cs, dScale.x, dActive), THREE.MathUtils.lerp(cs, dScale.y, dActive), 1)
+        else card.scale.setScalar(cs)
       } else if (p < w1) {
         settleToSlot(smooth((p - releaseP) / (w1 - releaseP)))
         card.rotation.z = 0

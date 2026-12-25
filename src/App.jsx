@@ -18,21 +18,27 @@ gsap.registerPlugin(ScrollTrigger)
 // (progress > 0 only happens inside the pinned Projects section), so the
 // arm + rack stay visible beside the left-hand DOM grid. Reverses on
 // scroll-up because it is a pure function of progress.
-function ArmRig({ progress, reduced, isMobile, children }) {
+function ArmRig({ progress, reduced, isMobile, direct, rigState, children }) {
   const ref = useRef()
   useFrame(() => {
     const g = ref.current
     if (!g) return
-    const p = reduced ? 1 : progress.current
-    const k = Math.min(1, Math.max(0, p / 0.06))
+    const p = reduced ? 0 : progress.current
+    const k = Math.min(1, Math.max(0, p / (direct ? 0.08 : 0.06)))
     const e = k * k * (3 - 2 * k)
     if (isMobile) {
       g.position.set(0, -0.9 - 0.15 * e, 0)
       g.scale.setScalar(0.66 - 0.06 * e)
+    } else if (direct) {
+      // grow + rise for the pinned stage so DOM slots are in IK reach;
+      // RobotArm slides the root (robot drives) per slot from here
+      g.position.set(1.95 + 0.35 * e, -0.25 + 0.8 * e, 0)
+      g.scale.setScalar(0.96 + 0.29 * e)
     } else {
       g.position.set(1.95 + 0.5 * e, -0.25 - 0.05 * e, 0)
       g.scale.setScalar(0.96 - 0.06 * e)
     }
+    if (rigState) rigState.current = { x: g.position.x, y: g.position.y, scale: g.scale.x }
   })
   return <group ref={ref}>{children}</group>
 }
@@ -53,6 +59,31 @@ export default function App() {
   const [isMobile] = useState(() => typeof window !== 'undefined' && window.innerWidth < 768)
   const progress = useRef(reduced ? 1 : 0)
   const slotScreen = useRef([]) // 3D card screen positions, written by RobotArm
+  const rigState = useRef({ x: 1.95, y: -0.25, scale: 0.96 })
+  const overlayRef = useRef(null)
+  // direct arm-to-DOM-slot placement only on the lg+ pinned stage
+  const [direct, setDirect] = useState(() => typeof window !== 'undefined' && window.innerWidth >= 1024)
+  useEffect(() => {
+    const onResize = () => setDirect(window.innerWidth >= 1024)
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+  // hero readability gradient fades out once assembly starts, so the arm
+  // placing cards behind the grid isn't dimmed on the left
+  useEffect(() => {
+    if (!direct || reduced) return
+    let raf
+    const tick = () => {
+      raf = requestAnimationFrame(tick)
+      const el = overlayRef.current
+      if (el) {
+        const k = Math.min(1, Math.max(0, progress.current / 0.04))
+        el.style.opacity = String(1 - k * k * (3 - 2 * k))
+      }
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [direct, reduced])
   const assembleRef = useRef(null)
   const projectsRef = useRef(null)
 
@@ -107,7 +138,7 @@ export default function App() {
       {/* HERO + ASSEMBLY (arm canvas pinned behind hero→projects) */}
       <div ref={assembleRef} id="top" className="relative">
         <div className="pointer-events-none sticky top-0 h-screen">
-          <div aria-hidden className={`absolute inset-0 z-10 ${dark ? 'bg-gradient-to-r from-[#050816]/75 via-transparent to-transparent' : 'bg-gradient-to-r from-[#eef4fb]/80 via-[#eef4fb]/25 to-transparent'} transition-colors duration-500`} />
+          <div ref={overlayRef} aria-hidden className={`absolute inset-0 z-10 ${dark ? 'bg-gradient-to-r from-[#050816]/75 via-transparent to-transparent' : 'bg-gradient-to-r from-[#eef4fb]/80 via-[#eef4fb]/25 to-transparent'} transition-colors duration-500`} />
           <Canvas camera={{ position: [0, 1.1, isMobile ? 10.5 : 7.6], fov: 45 }} dpr={isMobile ? [1, 1.5] : [1, 2]} shadows={!isMobile}>
             <fog attach="fog" args={[dark ? '#050816' : '#e6effa', 9, 18]} />
             <ambientLight intensity={dark ? 0.45 : 0.95} />
@@ -118,8 +149,8 @@ export default function App() {
             <Sparkles count={isMobile ? 60 : 140} scale={[11, 6, 5]} position={[0, 1, -1.5]} size={2.2} speed={0.35} color={dark ? '#7dd3fc' : '#0284c7'} opacity={dark ? 0.7 : 0.55} />
             <Sparkles count={isMobile ? 30 : 70} scale={[10, 5, 4]} position={[1, 0.5, -2]} size={3.2} speed={0.2} color={dark ? '#c4b5fd' : '#7c3aed'} opacity={dark ? 0.55 : 0.45} />
             <Suspense fallback={null}>
-              <ArmRig progress={progress} reduced={reduced} isMobile={isMobile}>
-                <RobotArm progress={progress} reduced={reduced} slotScreen={slotScreen} />
+              <ArmRig progress={progress} reduced={reduced} isMobile={isMobile} direct={direct} rigState={rigState}>
+                <RobotArm progress={progress} reduced={reduced} slotScreen={slotScreen} direct={direct} rigState={rigState} />
               </ArmRig>
               {!isMobile && <Environment preset="city" />}
             </Suspense>
@@ -180,7 +211,7 @@ export default function App() {
             <h2 className="text-4xl font-black lg:text-3xl">Projects <span className="text-accent-cyan">assembled</span></h2>
             <p className="mt-2 opacity-70 lg:mt-1">Keep scrolling — the arm picks each card from its rack and places it in the grid.</p>
             <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:mt-4 lg:w-[62%] lg:gap-3">
-              {projects.map((p, i) => <ProjectCard key={p.name} project={p} index={i} reduced={reduced} progress={progress} slotScreen={slotScreen} />)}
+              {projects.map((p, i) => <ProjectCard key={p.name} project={p} index={i} reduced={reduced} progress={progress} slotScreen={slotScreen} direct={direct && !reduced} />)}
             </div>
           </div>
         </section>

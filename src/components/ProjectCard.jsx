@@ -4,13 +4,15 @@ import { motion, useScroll, useVelocity, useSpring, useTransform } from 'framer-
 import { landedAmount, clamp01 } from '../placement'
 
 // DOM card synced to the robot arm: skeleton while its 3D card is in the
-// rack / being carried; when the arm places it, a ghost flies from the
-// 3D card's screen position into this card's slot and the content lands
-// with a spring + accent glow. Scrolling up reverses it back to skeleton.
+// rack / being carried. Direct mode (lg+): the arm places the 3D card
+// into this slot itself — the slot glass clears so the card is seen
+// landing inside it, then content fades in as the 3D card fades out.
+// Fallback (<lg): a ghost flies from the 3D card into the slot.
+// Scrolling up reverses it back to skeleton either way.
 // All scrubbed from the shared scroll-progress ref in one rAF loop,
 // transform/opacity only, styles written directly (no re-renders).
 // Velocity tilt: card tilts with scroll speed, settles when still.
-export default function ProjectCard({ project, index, reduced, progress, slotScreen }) {
+export default function ProjectCard({ project, index, reduced, progress, slotScreen, direct }) {
   const ref = useRef(null)
   const innerRef = useRef(null)
   const skeletonRef = useRef(null)
@@ -35,15 +37,33 @@ export default function ProjectCard({ project, index, reduced, progress, slotScr
       if (t === lastT) return
       lastT = t
 
-      // content lands from the arm side (right) with a slight overshoot
-      const back = 1 + 2.2 * Math.pow(t - 1, 3) + 1.2 * Math.pow(t - 1, 2) // easeOutBack-ish
-      const e = t >= 1 ? 1 : Math.max(0, back)
-      inner.style.opacity = String(clamp01(t * 1.6))
-      inner.style.transform =
-        `perspective(900px) translateX(${(1 - e) * 130}px) translateY(${(1 - e) * -26}px)` +
-        ` rotateY(${(1 - e) * -16}deg) scale(${0.9 + 0.1 * e})`
-      inner.style.pointerEvents = t > 0.85 ? 'auto' : 'none'
-      skeleton.style.opacity = String(1 - clamp01(t * 1.8))
+      if (direct) {
+        // arm places the 3D card into this slot: clear the glass so it is
+        // seen landing inside, skeleton out as it approaches, content in
+        // only after release (t~0.57) as the 3D card fades
+        card.style.transition = 'none'
+        const clear = clamp01(t / 0.35) * (1 - clamp01((t - 0.9) / 0.1))
+        card.style.backgroundColor = clear > 0.02 ? 'transparent' : ''
+        card.style.backdropFilter = clear > 0.02 ? 'none' : ''
+        card.style.webkitBackdropFilter = clear > 0.02 ? 'none' : ''
+        card.style.borderColor = clear > 0.02 ? `${project.color}88` : ''
+        skeleton.style.opacity = String(1 - clamp01(t / 0.45))
+        const ct = clamp01((t - 0.57) / 0.43)
+        const ce = ct * ct * (3 - 2 * ct)
+        inner.style.opacity = String(ce)
+        inner.style.transform = `translateY(${(1 - ce) * 10}px) scale(${0.98 + 0.02 * ce})`
+        inner.style.pointerEvents = t > 0.9 ? 'auto' : 'none'
+      } else {
+        // content lands from the arm side (right) with a slight overshoot
+        const back = 1 + 2.2 * Math.pow(t - 1, 3) + 1.2 * Math.pow(t - 1, 2) // easeOutBack-ish
+        const e = t >= 1 ? 1 : Math.max(0, back)
+        inner.style.opacity = String(clamp01(t * 1.6))
+        inner.style.transform =
+          `perspective(900px) translateX(${(1 - e) * 130}px) translateY(${(1 - e) * -26}px)` +
+          ` rotateY(${(1 - e) * -16}deg) scale(${0.9 + 0.1 * e})`
+        inner.style.pointerEvents = t > 0.85 ? 'auto' : 'none'
+        skeleton.style.opacity = String(1 - clamp01(t * 1.8))
+      }
 
       // accent glow flash as it lands
       const glow = t > 0.7 && t < 1 ? Math.sin(((t - 0.7) / 0.3) * Math.PI) : 0
@@ -51,8 +71,8 @@ export default function ProjectCard({ project, index, reduced, progress, slotScr
         ? `0 0 ${34 * glow}px ${project.color}66, inset 0 0 0 1px ${project.color}${Math.round(glow * 160).toString(16).padStart(2, '0')}`
         : ''
 
-      // ghost flies from the 3D card's screen position into this slot
-      if (ghost) {
+      // fallback only: ghost flies from the 3D card into this slot
+      if (ghost && !direct) {
         const from = slotScreen?.current?.[index]
         if (t > 0.02 && t < 0.98 && from) {
           const rect = card.getBoundingClientRect()
@@ -70,11 +90,11 @@ export default function ProjectCard({ project, index, reduced, progress, slotScr
     }
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
-  }, [index, reduced, progress, slotScreen, project.color])
+  }, [index, reduced, progress, slotScreen, project.color, direct])
 
   return (
     <>
-      <motion.article ref={ref} style={reduced ? {} : { rotateX: tilt, transformPerspective: 900 }}
+      <motion.article ref={ref} data-project-card={index} style={reduced ? {} : { rotateX: tilt, transformPerspective: 900 }}
         className="glass group relative overflow-hidden rounded-3xl p-6 lg:p-4 xl:p-5">
         <div className="absolute inset-x-0 top-0 h-1" style={{ background: project.color }} />
         {!reduced && (
@@ -99,7 +119,7 @@ export default function ProjectCard({ project, index, reduced, progress, slotScr
           </div>
         </div>
       </motion.article>
-      {!reduced && createPortal(
+      {!reduced && !direct && createPortal(
         <div ref={ghostRef} aria-hidden
           className="pointer-events-none fixed left-0 top-0 z-30 w-[230px] overflow-hidden rounded-2xl border border-white/25 bg-[#0a1028]/85 p-4 opacity-0 shadow-2xl backdrop-blur-md"
           style={{ willChange: 'transform, opacity' }}>
