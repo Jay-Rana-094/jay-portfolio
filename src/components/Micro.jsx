@@ -26,14 +26,48 @@ export function MagneticButton({ children, href, primary, reduced, download }) {
 }
 
 // Toggle squash: knob stretches as it slides, lands round.
+// Sun (light, knob left) / moon (dark, knob right) icons sit on the
+// track ends and inside the knob, so the mode reads at a glance in
+// both themes. Knob icon is deep navy on the Malibu gradient —
+// high contrast regardless of theme; track icons use fixed accent
+// colours that read on dark glass and light glass alike.
+function SunIcon({ className }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" className={className} aria-hidden>
+      <circle cx="12" cy="12" r="4" fill="currentColor" stroke="none" />
+      <path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5 5l1.7 1.7M17.3 17.3 19 19M19 5l-1.7 1.7M6.7 17.3 5 19" />
+    </svg>
+  )
+}
+function MoonIcon({ className }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden>
+      <path d="M20.6 14.2A8.8 8.8 0 0 1 9.8 3.4a.7.7 0 0 0-.9-.9 10.5 10.5 0 1 0 12.6 12.6.7.7 0 0 0-.9-.9Z" />
+    </svg>
+  )
+}
 export function SquashToggle({ dark, onToggle, reduced }) {
   return (
-    <button onClick={onToggle} aria-label="Toggle theme"
-      className="glass relative h-8 w-14 rounded-full p-1">
+    <button onClick={onToggle} aria-label="Toggle theme" aria-pressed={dark}
+      title={dark ? 'Switch to light mode' : 'Switch to dark mode'}
+      className="glass relative h-8 w-14 shrink-0 rounded-full p-1">
+      <SunIcon className="absolute left-[7px] top-1/2 h-4 w-4 -translate-y-1/2 text-amber-500 dark:text-amber-300" />
+      <MoonIcon className="absolute right-[7px] top-1/2 h-4 w-4 -translate-y-1/2 text-indigo-600 dark:text-indigo-300" />
       <motion.span layout
         animate={{ x: dark ? 24 : 0, scaleX: reduced ? 1 : [1, 1.5, 0.85, 1], scaleY: reduced ? 1 : [1, 0.75, 1.1, 1] }}
         transition={{ duration: reduced ? 0 : 0.45, ease: 'easeOut' }}
-        className="grad-malibu block h-6 w-6 rounded-full" />
+        className="grad-malibu relative z-10 flex h-6 w-6 items-center justify-center rounded-full shadow-md shadow-[#4facfe]/40">
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.span key={dark ? 'moon' : 'sun'}
+            initial={{ opacity: 0, rotate: reduced ? 0 : -60, scale: reduced ? 1 : 0.5 }}
+            animate={{ opacity: 1, rotate: 0, scale: 1 }}
+            exit={{ opacity: 0, rotate: reduced ? 0 : 60, scale: reduced ? 1 : 0.5 }}
+            transition={{ duration: reduced ? 0 : 0.22, ease: 'easeOut' }}
+            className="flex text-[#06283d]">
+            {dark ? <MoonIcon className="h-3.5 w-3.5" /> : <SunIcon className="h-4 w-4" />}
+          </motion.span>
+        </AnimatePresence>
+      </motion.span>
     </button>
   )
 }

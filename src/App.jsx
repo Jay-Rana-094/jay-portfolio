@@ -123,13 +123,22 @@ export default function App() {
           </nav>
           <div className="flex items-center gap-3">
             {!reduced && (
-              <button className="glass rounded-full px-3 py-2 text-sm" onClick={() => setSoundOn(o => !o)}
-                aria-label={soundOn ? 'Mute arm sound' : 'Unmute arm sound'} title={soundOn ? 'Arm sound on' : 'Arm sound off'}>
-                {soundOn ? '🔊' : '🔇'}
+              <button className="glass flex h-8 w-8 items-center justify-center rounded-full" onClick={() => setSoundOn(o => !o)}
+                aria-label={soundOn ? 'Mute arm sound' : 'Unmute arm sound'} aria-pressed={soundOn} title={soundOn ? 'Arm sound on' : 'Arm sound off'}>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]" aria-hidden>
+                  <path d="M11 5 6.5 9H3v6h3.5L11 19V5Z" fill="currentColor" stroke="none" />
+                  {soundOn
+                    ? <><path d="M14.5 9.2a4 4 0 0 1 0 5.6" /><path d="M17 6.8a7.4 7.4 0 0 1 0 10.4" /></>
+                    : <path d="m15 9.5 5 5m0-5-5 5" />}
+                </svg>
               </button>
             )}
             <SquashToggle dark={dark} reduced={reduced} onToggle={() => setDark(d => !d)} />
-            <button className="glass rounded-full px-4 py-2 text-sm font-semibold md:hidden" onClick={() => setMenuOpen(o => !o)} aria-label="Menu">☰</button>
+            <button className="glass flex h-8 w-10 items-center justify-center rounded-full md:hidden" onClick={() => setMenuOpen(o => !o)} aria-label="Menu" aria-expanded={menuOpen}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" className="h-5 w-5" aria-hidden>
+                <path d="M4 7h16M4 12h16M4 17h16" />
+              </svg>
+            </button>
           </div>
         </div>
         <OriginMenu open={menuOpen} links={NAV} reduced={reduced} onClose={() => setMenuOpen(false)} />
