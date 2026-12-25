@@ -540,16 +540,20 @@ function Platform() {
 /* ---------- choreography ----------
    Cards never materialize at the gripper or slot. InterviewAce starts held
    in the hero and stays held through About; all five placements happen
-   inside the pinned Projects stage. The other four wait in a rack BEHIND the arm
-   (back-left, z<0). Per card, on scroll: base turns to the rack, arm
-   reaches back/down, gripper opens -> closes on the card's top edge,
+   inside the pinned Projects stage. The other four wait in a queue rack
+   at the FRONT-RIGHT foreground beside the arm base (z>0, angled toward
+   camera) so the waiting cards + NEXT UP plate stay visible beside the
+   DOM grid; the rack rides the driving rig, offset right of the base, so
+   it remains in the free strip right of the grid even when the arm drives
+   left to place. Per card, on scroll: base turns to the rack, arm
+   reaches down, gripper opens -> closes on the card's top edge,
    lifts it out, swings around carrying it (locked to the gripper tip),
    places it in its slot, releases, retracts. Next card slides/rises to
    the pick position while the arm is busy. Everything is a pure function
    of scroll progress, so scrolling back up reverses the whole sequence.
    Poses are IK-solved (2-link + wrist) for gripper-tip targets;
    held card center = tip + (0,-0.58,0). `grip`: 0 = closed, 1 = open. */
-const RACK = { x: -1.62, z: -1.3, pickY: 0.62, rotY: 0.42 }
+const RACK = { x: 1.22, z: 1.05, pickY: 0.5, rotY: -0.42, scale: 0.8 }
 const PICK = [RACK.x, RACK.pickY, RACK.z]
 // named tip poses: [base, shoulder, elbow, wrist]
 const TIP = {
@@ -557,17 +561,19 @@ const TIP = {
   iaLift:    [-0.160, -0.109, -0.502, -1.639],
   iaPlace:   [-0.150, -0.098, -0.636, -1.516],
   retract:   [-0.059,  0.062, -0.325, -2.136],
-  rackHover: [ 2.465, -0.184, -1.219, -0.997], // turned to rack, above pick
-  rackPick:  [ 2.465, -0.202, -1.634, -0.564], // fingers at card top edge
-  rackLift:  [ 2.465, -0.224, -0.997, -1.180], // card lifted clear of rack
+  // IK-solved for tip targets above/at PICK (wrist axis -2.6, steep
+  // down-forward onto the card top edge); base yaw faces front-right rack
+  rackHover: [-0.711, 0.040, -1.470, -1.170], // turned to rack, above pick
+  rackPick:  [-0.711, 0.012, -1.881, -0.731], // fingers at card top edge
+  rackLift:  [-0.711, 0.008, -1.269, -1.340], // card lifted clear of rack
   present:   [-0.353,  0.165, -0.711, -1.854],
 }
 // per-card slot hover/place tip poses (cards 1..4)
 const SLOT_TIP = [
   null,
-  { hover: [3.195, -0.026, -1.397, -0.977], place: [3.195, -0.021, -1.645, -0.734] }, // AURA
+  { hover: [-3.088, -0.026, -1.397, -0.977], place: [-3.088, -0.021, -1.645, -0.734] }, // AURA
   { hover: [0.075, -0.146, -1.660, -0.595], place: [0.075, -0.307, -1.935, -0.158] }, // Nexture
-  { hover: [2.964, -0.241, -1.905, -0.254], place: [2.964, -0.590, -2.079,  0.269] }, // SentinelAI
+  { hover: [-3.319, -0.241, -1.905, -0.254], place: [-3.319, -0.590, -2.079,  0.269] }, // SentinelAI
   { hover: [1.396,  0.242, -0.481, -1.411], place: [1.396,  0.311, -0.652, -1.459] }, // AirSketch
 ]
 // assembly windows per rack card (cards 1..4); IA places 0..0.19, present 0.93..1
@@ -664,13 +670,15 @@ function directPhase(p) {
   return { i: 4, b: 1 - smooth((p - 0.93) / 0.05), a: 1, returning: true }
 }
 
-/* Card rack behind the arm: dark frame, conveyor bed with rollers, guide
-   rails, glowing front strip, "NEXT UP" plate. Upcoming cards wait stacked
-   in it (edges peeking), next card slides to the pick position. */
+/* Queue rack at the front-right foreground beside the arm base: dark
+   frame, conveyor bed with rollers, guide rails, glowing front strip,
+   "NEXT UP" plate facing camera. Scaled 0.8 so it fits the free strip
+   right of the DOM grid without clipping the viewport edge. Upcoming
+   cards wait stacked in it, next card slides to the pick position. */
 function CardRack() {
   const labelTex = useMemo(() => labelTexture('NEXT UP', 'PROJECT QUEUE', '#22d3ee'), [])
   return (
-    <group position={[RACK.x, 0, RACK.z]} rotation={[0, RACK.rotY, 0]}>
+    <group position={[RACK.x, 0.02, RACK.z]} rotation={[0, RACK.rotY, 0]} scale={RACK.scale}>
       {/* conveyor bed */}
       <RoundedBox args={[1.9, 0.12, 1.5]} radius={0.04} position={[0, 0.02, -0.25]} castShadow receiveShadow>
         <DarkMetal />
@@ -716,7 +724,7 @@ function CardRack() {
         <planeGeometry args={[1.8, 1.45]} />
         <meshPhysicalMaterial color="#0a1028" transparent opacity={0.45} roughness={0.15} metalness={0.2} side={THREE.DoubleSide} />
       </mesh>
-      <Decal texture={labelTex} size={[0.62, 0.31]} position={[0, 1.28, 0.5]} />
+      <Decal texture={labelTex} size={[0.88, 0.44]} position={[0, 1.26, 0.5]} />
       {/* status light */}
       <mesh position={[0.9, 1.68, 0.45]}>
         <sphereGeometry args={[0.045, 14, 14]} />
@@ -974,7 +982,7 @@ export default function RobotArm({ progress, reduced, slotScreen, direct, rigSta
       const gripP = w0 + GRIP_AT * len
       const releaseP = w0 + RELEASE_AT * len
       const q = i - 1 // queue position in the rack
-      const stackPos = [PICK[0] - 0.16 * q, PICK[1] - 0.05 * q, PICK[2] - 0.24 * q]
+      const stackPos = [PICK[0] + 0.082 * q, PICK[1] - 0.04 * q, PICK[2] - 0.183 * q]
 
       if (p < gripP) {
         // waiting in rack; slides/rises to pick position as its turn nears
@@ -984,9 +992,9 @@ export default function RobotArm({ progress, reduced, slotScreen, direct, rigSta
           THREE.MathUtils.lerp(stackPos[1], PICK[1], rise) + Math.sin(rise * Math.PI) * 0.05,
           THREE.MathUtils.lerp(stackPos[2], PICK[2], rise),
         )
-        card.rotation.y = RACK.rotY + 0.06 * q * (1 - rise)
+        card.rotation.y = RACK.rotY - 0.06 * q * (1 - rise)
         card.rotation.z = 0
-        card.scale.setScalar(THREE.MathUtils.lerp(0.92, 0.97, rise))
+        card.scale.setScalar(THREE.MathUtils.lerp(0.72, 0.78, rise))
       } else if (p < releaseP) {
         // gripped: locked to gripper tip, pendulum sway, faces viewer;
         // direct mode grows/aligns to the DOM slot as IK takes over
@@ -994,7 +1002,7 @@ export default function RobotArm({ progress, reduced, slotScreen, direct, rigSta
         const carry = smooth((p - (w0 + SUB.lift * len)) / ((SUB.place - SUB.lift) * len))
         card.rotation.y = THREE.MathUtils.lerp(THREE.MathUtils.lerp(RACK.rotY, slot.rotY, carry), 0, dActive)
         card.rotation.z = Math.sin(t * 1.3 + i) * 0.03 * (1 - dActive)
-        const cs = THREE.MathUtils.lerp(0.97, 1, carry)
+        const cs = THREE.MathUtils.lerp(0.78, 1, carry) // grows from rack size to full as it carries
         if (dScale) card.scale.set(THREE.MathUtils.lerp(cs, dScale.x, dActive), THREE.MathUtils.lerp(cs, dScale.y, dActive), 1)
         else card.scale.setScalar(cs)
       } else if (p < w1) {
