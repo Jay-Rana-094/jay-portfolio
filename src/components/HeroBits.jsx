@@ -9,7 +9,7 @@ export function AvailabilityPill({ reduced }) {
         {!reduced && (
           <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent-cyan opacity-70" />
         )}
-        <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-accent-cyan shadow-[0_0_8px_rgba(34,211,238,0.9)]" />
+        <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-accent-cyan shadow-[0_0_8px_rgba(0,242,254,0.9)]" />
       </span>
       Available for opportunities
     </span>
@@ -51,7 +51,7 @@ export function StatsBar() {
   return (
     <div className="glass grid grid-cols-3 divide-x divide-slate-900/10 dark:divide-white/10 rounded-2xl shadow-[0_0_24px_rgba(34,211,238,0.18),inset_0_1px_0_rgba(255,255,255,0.12)]">
       <div className="flex items-center gap-3 px-4 py-3.5 sm:px-5">
-        <span className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-accent-cyan/30 bg-accent-cyan/10 text-accent-cyan shadow-[0_0_14px_rgba(34,211,238,0.35)] sm:flex">
+        <span className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-accent-cyan/30 bg-accent-cyan/10 text-accent-cyan shadow-[0_0_14px_rgba(79,172,254,0.35)] sm:flex">
           <GradCapIcon />
         </span>
         <p className="leading-tight">
@@ -119,7 +119,7 @@ export function SocialRow({ centered = false }) {
             aria-label={s.label}
             title={s.label}
             {...(s.external ? { target: '_blank', rel: 'noreferrer' } : {})}
-            className="glass flex h-11 w-11 items-center justify-center rounded-full transition hover:-translate-y-0.5 hover:border-accent-cyan/50 hover:text-accent-cyan hover:shadow-[0_0_16px_rgba(34,211,238,0.35)]"
+            className="glass flex h-11 w-11 items-center justify-center rounded-full transition hover:-translate-y-0.5 hover:border-accent-cyan/50 hover:text-accent-cyan hover:shadow-[0_0_16px_rgba(79,172,254,0.35)]"
           >
             <svg viewBox={s.viewBox || '0 0 24 24'} fill="currentColor" fillRule="evenodd" clipRule="evenodd" className="h-5 w-5" aria-hidden>
               <path d={s.path} />
@@ -150,7 +150,7 @@ export function ScrollIndicator({ reduced }) {
       className="group absolute bottom-6 left-1/2 z-10 flex -translate-x-1/2 flex-col items-center gap-2"
     >
       <span className="flex h-10 w-6 items-start justify-center rounded-full border-2 border-slate-900/30 dark:border-white/35 pt-1.5 transition group-hover:border-accent-cyan/70">
-        <span className={`h-2 w-1 rounded-full bg-accent-cyan shadow-[0_0_8px_rgba(34,211,238,0.9)] ${reduced ? '' : 'scroll-dot'}`} />
+        <span className={`h-2 w-1 rounded-full bg-accent-cyan shadow-[0_0_8px_rgba(0,242,254,0.9)] ${reduced ? '' : 'scroll-dot'}`} />
       </span>
       <span aria-hidden className="h-8 w-px bg-gradient-to-b from-accent-cyan/70 to-transparent" />
     </a>

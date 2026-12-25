@@ -96,7 +96,7 @@ export default function ProjectCard({ project, index, reduced, progress, slotScr
     <>
       <motion.article ref={ref} data-project-card={index} style={reduced ? {} : { rotateX: tilt, transformPerspective: 900 }}
         className="glass group relative overflow-hidden rounded-3xl p-6 lg:p-4 xl:p-5">
-        <div className="absolute inset-x-0 top-0 h-1" style={{ background: project.color }} />
+        <div className="absolute inset-x-0 top-0 h-1" style={{ background: `linear-gradient(135deg, ${project.gradient[0]}, ${project.gradient[1]})` }} />
         {!reduced && (
           <div ref={skeletonRef} aria-hidden className="pointer-events-none absolute inset-0 space-y-3 p-6 lg:p-4 xl:p-5">
             <div className="skeleton h-6 w-2/3 rounded-lg" />
@@ -121,9 +121,9 @@ export default function ProjectCard({ project, index, reduced, progress, slotScr
       </motion.article>
       {!reduced && !direct && createPortal(
         <div ref={ghostRef} aria-hidden
-          className="pointer-events-none fixed left-0 top-0 z-30 w-[230px] overflow-hidden rounded-2xl border border-white/25 bg-[#0a1028]/85 p-4 opacity-0 shadow-2xl backdrop-blur-md"
+          className="pointer-events-none fixed left-0 top-0 z-30 w-[230px] overflow-hidden rounded-2xl border border-white/25 bg-[#0a101d]/90 p-4 opacity-0 shadow-2xl backdrop-blur-md"
           style={{ willChange: 'transform, opacity' }}>
-          <div className="absolute inset-x-0 top-0 h-1" style={{ background: project.color }} />
+          <div className="absolute inset-x-0 top-0 h-1" style={{ background: `linear-gradient(135deg, ${project.gradient[0]}, ${project.gradient[1]})` }} />
           <p className="text-lg font-bold text-white">{project.name}</p>
           <p className="mt-0.5 text-xs font-medium" style={{ color: project.color }}>{project.tag}</p>
         </div>,

@@ -111,8 +111,8 @@ export default function App() {
     <div className="min-h-screen overflow-x-clip font-sans">
       {/* background glow */}
       <div aria-hidden className="pointer-events-none fixed inset-0 -z-10">
-        <div className="absolute -top-40 left-1/4 h-96 w-96 rounded-full bg-accent-cyan/35 blur-3xl dark:bg-accent-cyan/20" />
-        <div className="absolute bottom-0 right-0 h-96 w-96 rounded-full bg-accent-violet/30 blur-3xl dark:bg-accent-violet/20" />
+        <div className="absolute -top-40 left-1/4 h-96 w-96 rounded-full bg-[#0061ff]/25 blur-3xl dark:bg-[#0061ff]/15" />
+        <div className="absolute bottom-0 right-0 h-96 w-96 rounded-full bg-[#764ba2]/25 blur-3xl dark:bg-[#764ba2]/15" />
       </div>
 
       <header className="fixed inset-x-0 top-0 z-40">
@@ -138,23 +138,23 @@ export default function App() {
       {/* HERO + ASSEMBLY (arm canvas pinned behind hero→projects) */}
       <div ref={assembleRef} id="top" className="relative">
         <div className="pointer-events-none sticky top-0 h-screen">
-          <div ref={overlayRef} aria-hidden className={`absolute inset-0 z-10 ${dark ? 'bg-gradient-to-r from-[#050816]/75 via-transparent to-transparent' : 'bg-gradient-to-r from-[#eef4fb]/80 via-[#eef4fb]/25 to-transparent'} transition-colors duration-500`} />
+          <div ref={overlayRef} aria-hidden className={`absolute inset-0 z-10 ${dark ? 'bg-gradient-to-r from-[#060a13]/80 via-transparent to-transparent' : 'bg-gradient-to-r from-[#f2f6fc]/85 via-[#f2f6fc]/25 to-transparent'} transition-colors duration-500`} />
           <Canvas camera={{ position: [0, 1.1, isMobile ? 10.5 : 7.6], fov: 45 }} dpr={isMobile ? [1, 1.5] : [1, 2]} shadows={!isMobile}>
-            <fog attach="fog" args={[dark ? '#050816' : '#e6effa', 9, 18]} />
+            <fog attach="fog" args={[dark ? '#060a13' : '#e8f0f9', 9, 18]} />
             <ambientLight intensity={dark ? 0.45 : 0.95} />
             <directionalLight position={[5, 8, 5]} intensity={dark ? 1.9 : 2.5} castShadow={!isMobile} shadow-mapSize={[1024, 1024]} />
-            <pointLight position={[-6, 3, 2]} color="#22d3ee" intensity={dark ? 26 : 12} />
-            <pointLight position={[6, 2, -2]} color="#8b5cf6" intensity={dark ? 22 : 10} />
-            <pointLight position={[2, -1, 4]} color="#f97316" intensity={dark ? 6 : 4} />
-            <Sparkles count={isMobile ? 60 : 140} scale={[11, 6, 5]} position={[0, 1, -1.5]} size={2.2} speed={0.35} color={dark ? '#7dd3fc' : '#0284c7'} opacity={dark ? 0.7 : 0.55} />
-            <Sparkles count={isMobile ? 30 : 70} scale={[10, 5, 4]} position={[1, 0.5, -2]} size={3.2} speed={0.2} color={dark ? '#c4b5fd' : '#7c3aed'} opacity={dark ? 0.55 : 0.45} />
+            <pointLight position={[-6, 3, 2]} color="#4facfe" intensity={dark ? 22 : 10} />
+            <pointLight position={[6, 2, -2]} color="#667eea" intensity={dark ? 18 : 9} />
+            <pointLight position={[2, -1, 4]} color="#60efff" intensity={dark ? 5 : 3} />
+            <Sparkles count={isMobile ? 60 : 140} scale={[11, 6, 5]} position={[0, 1, -1.5]} size={2.2} speed={0.35} color={dark ? '#9bf8f4' : '#0061cc'} opacity={dark ? 0.7 : 0.55} />
+            <Sparkles count={isMobile ? 30 : 70} scale={[10, 5, 4]} position={[1, 0.5, -2]} size={3.2} speed={0.2} color={dark ? '#93a5f5' : '#667eea'} opacity={dark ? 0.55 : 0.45} />
             <Suspense fallback={null}>
               <ArmRig progress={progress} reduced={reduced} isMobile={isMobile} direct={direct} rigState={rigState}>
                 <RobotArm progress={progress} reduced={reduced} slotScreen={slotScreen} direct={direct} rigState={rigState} />
               </ArmRig>
               {!isMobile && <Environment preset="city" />}
             </Suspense>
-            <Grid position={[0, -1.62, 0]} args={[30, 30]} cellColor={dark ? '#164e63' : '#a9c4de'} sectionColor={dark ? '#155e75' : '#7ea8cc'} fadeDistance={16} infiniteGrid />
+            <Grid position={[0, -1.62, 0]} args={[30, 30]} cellColor={dark ? '#12365e' : '#b3cbe4'} sectionColor={dark ? '#1d4e7e' : '#8fb2d4'} fadeDistance={16} infiniteGrid />
             {!isMobile && <ContactShadows position={[0, -1.6, 0]} opacity={dark ? 0.55 : 0.3} scale={14} blur={2.4} />}
           </Canvas>
         </div>
@@ -165,8 +165,8 @@ export default function App() {
             <p className="mb-3 mt-6 font-semibold text-accent-cyan">Hi, I'm</p>
             <h1 className="text-6xl font-black leading-none tracking-tight sm:text-7xl">Jay Rana</h1>
             <p className="mt-5 text-xl leading-relaxed opacity-85">
-              Full-Stack Developer — I build things that <span className="text-accent-cyan">remember</span>,{' '}
-              <span className="text-accent-violet">listen</span>, and <span className="text-accent-orange">ship</span>.
+              Full-Stack Developer — I build things that <span className="text-grad-malibu">remember</span>,{' '}
+              <span className="text-grad-everlasting">listen</span>, and <span className="text-grad-digital">ship</span>.
             </p>
             <div className="mt-8 flex flex-wrap gap-4">
               <MagneticButton href="#projects" primary reduced={reduced}>View Projects</MagneticButton>
@@ -208,7 +208,7 @@ export default function App() {
           <div className={reduced
             ? 'py-28'
             : 'py-28 lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:justify-center lg:pb-6 lg:pt-24'}>
-            <h2 className="text-4xl font-black lg:text-3xl">Projects <span className="text-accent-cyan">assembled</span></h2>
+            <h2 className="text-4xl font-black lg:text-3xl">Projects <span className="text-grad-crystal">assembled</span></h2>
             <p className="mt-2 opacity-70 lg:mt-1">Keep scrolling — the arm picks each card from its rack and places it in the grid.</p>
             <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:mt-4 lg:w-[62%] lg:gap-3">
               {projects.map((p, i) => <ProjectCard key={p.name} project={p} index={i} reduced={reduced} progress={progress} slotScreen={slotScreen} direct={direct && !reduced} />)}
@@ -218,8 +218,8 @@ export default function App() {
       </div>
 
       <section id="skills" className="relative z-10 mx-auto max-w-6xl px-5 py-28 text-center">
-        <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 rounded-[3rem] bg-gradient-to-br from-cyan-200/40 via-white/30 to-violet-200/40 opacity-100 blur-2xl transition-opacity duration-500 dark:opacity-0" />
-        <h2 className="text-4xl font-black">Skills</h2>
+        <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 rounded-[3rem] bg-gradient-to-br from-[#9bf8f4]/50 via-white/30 to-[#667eea]/30 opacity-100 blur-2xl transition-opacity duration-500 dark:opacity-0" />
+        <h2 className="text-4xl font-black"><span className="text-grad-everlasting">Skills</span></h2>
         <div className="mt-8"><TabPill tabs={Object.keys(skills)} active={skillTab} setActive={setSkillTab} reduced={reduced} /></div>
         <AnimatePresence mode="wait">
           <motion.div key={skillTab} initial={reduced ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={reduced ? {} : { opacity: 0, y: -8 }}
@@ -230,8 +230,8 @@ export default function App() {
       </section>
 
       <section id="contact" className="relative z-10 mx-auto max-w-3xl px-5 py-28">
-        <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 rounded-[3rem] bg-gradient-to-tr from-violet-200/40 via-white/30 to-cyan-200/40 opacity-100 blur-2xl transition-opacity duration-500 dark:opacity-0" />
-        <h2 className="text-center text-4xl font-black">Let's build something</h2>
+        <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 rounded-[3rem] bg-gradient-to-tr from-[#764ba2]/25 via-white/30 to-[#60efff]/40 opacity-100 blur-2xl transition-opacity duration-500 dark:opacity-0" />
+        <h2 className="text-center text-4xl font-black">Let's build <span className="text-grad-digital">something</span></h2>
         <p className="mt-3 text-center opacity-75">
           <a className="text-accent-cyan hover:underline" href="mailto:jayrana.work.email@gmail.com">jayrana.work.email@gmail.com</a>
           {' · '}

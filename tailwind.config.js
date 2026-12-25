@@ -5,8 +5,8 @@ export default {
   theme: {
     extend: {
       colors: {
-        navy: { 950: '#050816', 900: '#0a0f24', 800: '#111836' },
-        accent: { cyan: '#22d3ee', violet: '#8b5cf6', orange: '#f97316' },
+        navy: { 950: '#060a13', 900: '#0a101d', 800: '#111a2b' },
+        accent: { cyan: '#4facfe', violet: '#667eea', orange: '#60efff' },
       },
       fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
     },

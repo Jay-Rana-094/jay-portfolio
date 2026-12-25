@@ -18,7 +18,7 @@ export function MagneticButton({ children, href, primary, reduced, download }) {
     <motion.a ref={ref} href={href} download={download} onMouseMove={onMove} onMouseLeave={reset}
       style={{ x: sx, y: sy }}
       className={`inline-block rounded-full px-7 py-3 font-semibold transition-shadow ${primary
-        ? 'bg-gradient-to-r from-accent-cyan to-accent-violet text-white shadow-lg shadow-accent-cyan/30'
+        ? 'grad-digital text-white shadow-lg shadow-[#0061ff]/30'
         : 'glass'}`}>
       <motion.span style={{ x: lx, y: ly }} className="inline-block">{children}</motion.span>
     </motion.a>
@@ -33,7 +33,7 @@ export function SquashToggle({ dark, onToggle, reduced }) {
       <motion.span layout
         animate={{ x: dark ? 24 : 0, scaleX: reduced ? 1 : [1, 1.5, 0.85, 1], scaleY: reduced ? 1 : [1, 0.75, 1.1, 1] }}
         transition={{ duration: reduced ? 0 : 0.45, ease: 'easeOut' }}
-        className="block h-6 w-6 rounded-full bg-gradient-to-br from-accent-cyan to-accent-violet" />
+        className="grad-malibu block h-6 w-6 rounded-full" />
     </button>
   )
 }
@@ -46,7 +46,7 @@ export function TabPill({ tabs, active, setActive, reduced }) {
         <button key={tab} onClick={() => setActive(tab)}
           className={`relative rounded-full px-5 py-2 text-sm font-medium ${active === tab ? 'text-white' : 'opacity-70'}`}>
           {active === tab && (
-            <motion.span layoutId="skill-pill" className="absolute inset-0 rounded-full bg-gradient-to-r from-accent-cyan to-accent-violet"
+            <motion.span layoutId="skill-pill" className="grad-everlasting absolute inset-0 rounded-full"
               transition={reduced ? { duration: 0 } : { type: 'spring', stiffness: 320, damping: 26 }} />
           )}
           <span className="relative z-10">{tab}</span>
@@ -109,7 +109,7 @@ export function ProgressButton({ reduced }) {
       {/* Honeypot: humans never see or tick this; bots that do get filtered */}
       <input type="checkbox" name="botcheck" tabIndex={-1} autoComplete="off" aria-hidden="true" className="hidden" />
       <button type="submit" onClick={submit}
-        className="relative w-full overflow-hidden rounded-full bg-gradient-to-r from-accent-cyan to-accent-violet px-7 py-3 font-semibold text-white sm:w-auto">
+        className="grad-digital relative w-full overflow-hidden rounded-full px-7 py-3 font-semibold text-white shadow-lg shadow-[#0061ff]/25 sm:w-auto">
         <span className="absolute inset-y-0 left-0 bg-white/30 transition-all" style={{ width: state === 'idle' || state === 'error' ? '0%' : `${pct}%` }} />
         <span className="relative">{state === 'idle' ? 'Send Message' : state === 'sending' ? `Sending… ${Math.floor(pct)}%` : state === 'sent' ? 'Sent ✓' : 'Failed — try again'}</span>
       </button>

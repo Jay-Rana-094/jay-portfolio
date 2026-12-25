@@ -6,7 +6,7 @@ import { projects } from '../data'
 import { armSound } from './armSound'
 
 // Detailed procedural robot arm (no GLTF) matching the approved visual:
-// white/orange industrial arm, joint discs with orange rings + bolts, cables,
+// white/graphite arm with Digital Sky blue accents, joint discs with blue rings + bolts, cables,
 // 3-finger gripper, glowing circular platform, dotted orbit rings, and
 // glassmorphism project cards (canvas textures) floating around it.
 // `progress` (0..1) is a ref driven by GSAP ScrollTrigger in App.
@@ -54,7 +54,7 @@ function roughTexture() {
   return _roughTex
 }
 const White = (p) => <meshPhysicalMaterial color="#eef2f7" roughness={0.62} roughnessMap={roughTexture()} metalness={0.32} clearcoat={0.75} clearcoatRoughness={0.28} {...p} />
-const Orange = (p) => <meshPhysicalMaterial color="#f97316" roughness={0.55} roughnessMap={roughTexture()} metalness={0.42} clearcoat={0.55} clearcoatRoughness={0.3} {...p} />
+const BlueAccent = (p) => <meshPhysicalMaterial color="#0061ff" roughness={0.55} roughnessMap={roughTexture()} metalness={0.42} clearcoat={0.55} clearcoatRoughness={0.3} {...p} />
 const DarkMetal = (p) => <meshStandardMaterial color="#1b2436" roughness={0.42} metalness={0.85} {...p} />
 const BlackRubber = (p) => <meshStandardMaterial color="#0b0f1a" roughness={0.78} metalness={0.2} {...p} />
 const Chrome = (p) => <meshStandardMaterial color="#dbe4f0" roughness={0.13} metalness={1} {...p} />
@@ -69,7 +69,7 @@ function makeDecalTexture(draw, w = 256, h = 128) {
   return tex
 }
 const _decalCache = {}
-const labelTexture = (title, sub, accent = '#f97316') => _decalCache[title + sub] ??= makeDecalTexture((ctx, w, h) => {
+const labelTexture = (title, sub, accent = '#0061ff') => _decalCache[title + sub] ??= makeDecalTexture((ctx, w, h) => {
   ctx.fillStyle = '#101827'; ctx.fillRect(0, 0, w, h)
   ctx.fillStyle = accent; ctx.fillRect(0, 0, 10, h)
   ctx.strokeStyle = 'rgba(148,163,184,0.55)'; ctx.lineWidth = 3; ctx.strokeRect(4, 4, w - 8, h - 8)
@@ -79,7 +79,7 @@ const labelTexture = (title, sub, accent = '#f97316') => _decalCache[title + sub
   ctx.fillText(sub, 28, 98)
 })
 const warningTexture = () => _decalCache.warn ??= makeDecalTexture((ctx, w, h) => {
-  ctx.fillStyle = '#f59e0b'; ctx.fillRect(0, 0, w, h)
+  ctx.fillStyle = '#4facfe'; ctx.fillRect(0, 0, w, h)
   ctx.fillStyle = '#111827'
   for (let x = -h; x < w; x += 44) {
     ctx.beginPath(); ctx.moveTo(x, h); ctx.lineTo(x + 22, h); ctx.lineTo(x + 22 + h, 0); ctx.lineTo(x + h, 0); ctx.closePath(); ctx.fill()
@@ -122,9 +122,9 @@ function makeCardTexture(project) {
 
   // glass body
   const g = ctx.createLinearGradient(0, 0, W, H)
-  g.addColorStop(0, 'rgba(16,24,54,0.92)')
-  g.addColorStop(0.55, 'rgba(10,14,36,0.88)')
-  g.addColorStop(1, 'rgba(38,22,74,0.85)')
+  g.addColorStop(0, 'rgba(13,20,36,0.94)')
+  g.addColorStop(0.55, 'rgba(8,13,24,0.92)')
+  g.addColorStop(1, 'rgba(24,20,44,0.90)')
   roundRect(ctx, 4, 4, W - 8, H - 8, 36)
   ctx.fillStyle = g; ctx.fill()
   ctx.strokeStyle = color; ctx.globalAlpha = 0.65; ctx.lineWidth = 3; ctx.stroke()
@@ -141,7 +141,7 @@ function makeCardTexture(project) {
 
   // icon tile
   const ig = ctx.createLinearGradient(44, 40, 132, 128)
-  ig.addColorStop(0, color); ig.addColorStop(1, '#7c3aed')
+  ig.addColorStop(0, project.gradient[0]); ig.addColorStop(1, project.gradient[1])
   roundRect(ctx, 44, 40, 88, 88, 24); ctx.fillStyle = ig; ctx.fill()
   ctx.font = '46px system-ui, sans-serif'
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
@@ -214,7 +214,7 @@ function Card3D({ project, innerRef }) {
       </mesh>
       {/* glass backing */}
       <RoundedBox args={[1.62, 1.06, 0.045]} radius={0.09} castShadow>
-        <meshPhysicalMaterial color="#0a1028" transparent opacity={0.72} roughness={0.12} metalness={0.2} clearcoat={1} />
+        <meshPhysicalMaterial color="#0a101d" transparent opacity={0.72} roughness={0.12} metalness={0.2} clearcoat={1} />
       </RoundedBox>
       {/* printed glass face */}
       <mesh position={[0, 0, 0.028]}>
@@ -239,9 +239,9 @@ function JointDisc({ radius = 0.3, width = 0.5 }) {
           <cylinderGeometry args={[radius * 0.9, radius * 0.97, width * 0.18, 48]} /><White />
         </mesh>
       ))}
-      {/* orange accent band around barrel */}
+      {/* blue accent band around barrel */}
       <mesh rotation={[0, 0, 0]}>
-        <torusGeometry args={[radius * 1.005, radius * 0.055, 12, 56]} /><Orange />
+        <torusGeometry args={[radius * 1.005, radius * 0.055, 12, 56]} /><BlueAccent />
       </mesh>
       {[width / 2, -width / 2].map((z) => (
         <group key={z} position={[0, 0, z]}>
@@ -251,7 +251,7 @@ function JointDisc({ radius = 0.3, width = 0.5 }) {
             <meshPhysicalMaterial color="#dbe4ef" roughness={0.5} roughnessMap={roughTexture()} metalness={0.35} clearcoat={0.6} />
           </mesh>
           <mesh position={[0, 0, z > 0 ? 0.02 : -0.02]}>
-            <torusGeometry args={[radius * 0.78, radius * 0.13, 14, 48]} /><Orange />
+            <torusGeometry args={[radius * 0.78, radius * 0.13, 14, 48]} /><BlueAccent />
           </mesh>
           <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, 0, z > 0 ? 0.028 : -0.028]}>
             <cylinderGeometry args={[radius * 0.5, radius * 0.56, 0.045, 40]} /><DarkMetal />
@@ -301,7 +301,7 @@ function Segment({ length, rTop, rBottom, label, sub }) {
         <cylinderGeometry args={[rBottom * 1.04, rBottom * 1.1, 0.13, 44]} /><DarkMetal />
       </mesh>
       <mesh position={[0, length * 0.44, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[1, 0.82, 1]}>
-        <torusGeometry args={[rTop * 1.03, 0.032, 12, 48]} /><Orange />
+        <torusGeometry args={[rTop * 1.03, 0.032, 12, 48]} /><BlueAccent />
       </mesh>
       {/* panel seams */}
       {[-0.28, 0.05, 0.3].map((fy) => (
@@ -328,9 +328,9 @@ function Segment({ length, rTop, rBottom, label, sub }) {
         position={[0, -length * 0.3, rBottom * 0.84]} />
       <Decal texture={warnTex} size={[rBottom * 1.3, 0.07]}
         position={[0, length * 0.38, rTop * 0.88]} />
-      {/* orange side stripe */}
+      {/* blue side stripe */}
       <mesh position={[rMid * 0.97, 0, rMid * 0.42]} rotation={[0, 0.45, 0]}>
-        <boxGeometry args={[0.055, length * 0.6, 0.02]} /><Orange />
+        <boxGeometry args={[0.055, length * 0.6, 0.02]} /><BlueAccent />
       </mesh>
       {/* vents */}
       {[-0.14, -0.07, 0, 0.07, 0.14].map((dy) => (
@@ -382,7 +382,7 @@ function Cable({ points, radius = 0.035, color = '#0b0f1a', corrugated = true })
         <group key={i} position={e.pos} quaternion={e.quat}>
           <mesh castShadow><cylinderGeometry args={[radius * 1.55, radius * 1.55, radius * 3.2, 18]} /><Steel /></mesh>
           <mesh position={[0, radius * 1.1, 0]} rotation={[Math.PI / 2, 0, 0]}>
-            <torusGeometry args={[radius * 1.55, radius * 0.3, 8, 20]} /><Orange />
+            <torusGeometry args={[radius * 1.55, radius * 0.3, 8, 20]} /><BlueAccent />
           </mesh>
           <mesh position={[0, -radius * 1.2, 0]}><cylinderGeometry args={[radius * 1.25, radius * 1.25, radius * 0.9, 6]} /><DarkMetal /></mesh>
         </group>
@@ -422,7 +422,7 @@ function DynamicPiston({ aRef, bRef, rootRef, barrelR = 0.075 }) {
       {/* clevis at anchor A */}
       <mesh castShadow><sphereGeometry args={[barrelR * 1.05, 18, 14]} /><DarkMetal /></mesh>
       <mesh ref={barrel} castShadow>
-        <cylinderGeometry args={[barrelR, barrelR * 1.12, 1, 24]} /><Orange />
+        <cylinderGeometry args={[barrelR, barrelR * 1.12, 1, 24]} /><BlueAccent />
       </mesh>
       <mesh ref={collar} rotation={[Math.PI / 2, 0, 0]}>
         <torusGeometry args={[barrelR * 1.02, barrelR * 0.32, 10, 24]} /><DarkMetal />
@@ -455,7 +455,7 @@ function Finger({ angle, gripRef }) {
           <White />
         </RoundedBox>
         <mesh position={[0.045, 0.2, 0]} rotation={[0, 0, 0.16]}>
-          <boxGeometry args={[0.02, 0.24, 0.06]} /><Orange />
+          <boxGeometry args={[0.02, 0.24, 0.06]} /><BlueAccent />
         </mesh>
         {/* middle knuckle */}
         <mesh rotation={[Math.PI / 2, 0, 0]} position={[-0.065, 0.36, 0]}>
@@ -469,7 +469,7 @@ function Finger({ angle, gripRef }) {
           <BlackRubber />
         </RoundedBox>
         <mesh position={[-0.16, 0.52, 0]} rotation={[0, 0, 0.9]}>
-          <boxGeometry args={[0.04, 0.1, 0.08]} /><Orange />
+          <boxGeometry args={[0.04, 0.1, 0.08]} /><BlueAccent />
         </mesh>
       </group>
     </group>
@@ -516,20 +516,20 @@ function Platform() {
       {/* neon rings */}
       <mesh position={[0, 0.025, 0]} rotation={[Math.PI / 2, 0, 0]}>
         <torusGeometry args={[1.32, 0.028, 14, 96]} />
-        <meshBasicMaterial color="#22d3ee" toneMapped={false} />
+        <meshBasicMaterial color="#60efff" toneMapped={false} />
       </mesh>
       <mesh position={[0, -0.1, 0]} rotation={[Math.PI / 2, 0, 0]}>
         <torusGeometry args={[1.63, 0.022, 14, 96]} />
-        <meshBasicMaterial color="#8b5cf6" toneMapped={false} />
+        <meshBasicMaterial color="#667eea" toneMapped={false} />
       </mesh>
       <mesh position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <ringGeometry args={[0.95, 1.28, 64]} />
-        <meshBasicMaterial color="#164e63" transparent opacity={0.35} />
+        <meshBasicMaterial color="#12365e" transparent opacity={0.35} />
       </mesh>
       {ticks.map((a) => (
         <mesh key={a} position={[Math.cos(a) * 1.47, -0.02, Math.sin(a) * 1.47]} rotation={[0, -a, 0]}>
           <boxGeometry args={[0.09, 0.02, 0.025]} />
-          <meshBasicMaterial color="#38bdf8" transparent opacity={0.55} />
+          <meshBasicMaterial color="#4facfe" transparent opacity={0.55} />
         </mesh>
       ))}
     </group>
@@ -676,7 +676,7 @@ function directPhase(p) {
    right of the DOM grid without clipping the viewport edge. Upcoming
    cards wait stacked in it, next card slides to the pick position. */
 function CardRack() {
-  const labelTex = useMemo(() => labelTexture('NEXT UP', 'PROJECT QUEUE', '#22d3ee'), [])
+  const labelTex = useMemo(() => labelTexture('NEXT UP', 'PROJECT QUEUE', '#60efff'), [])
   return (
     <group position={[RACK.x, 0.02, RACK.z]} rotation={[0, RACK.rotY, 0]} scale={RACK.scale}>
       {/* conveyor bed */}
@@ -691,7 +691,7 @@ function CardRack() {
       {/* glowing front strip */}
       <mesh position={[0, 0.06, 0.52]}>
         <boxGeometry args={[1.9, 0.035, 0.035]} />
-        <meshBasicMaterial color="#22d3ee" toneMapped={false} />
+        <meshBasicMaterial color="#60efff" toneMapped={false} />
       </mesh>
       {/* corner posts + top frame */}
       {[[-0.9, 0.45], [0.9, 0.45], [-0.9, -0.95], [0.9, -0.95]].map(([x, z]) => (
@@ -706,29 +706,29 @@ function CardRack() {
           <boxGeometry args={[0.09, 0.09, 1.5]} /><DarkMetal />
         </mesh>
       ))}
-      {/* orange post caps */}
+      {/* blue post caps */}
       {[[-0.9, 0.45], [0.9, 0.45]].map(([x, z]) => (
         <mesh key={`${x}${z}`} position={[x, 1.6, z]}>
-          <boxGeometry args={[0.13, 0.07, 0.13]} /><Orange />
+          <boxGeometry args={[0.13, 0.07, 0.13]} /><BlueAccent />
         </mesh>
       ))}
       {/* side guide rails the cards slide between */}
       {[-0.82, 0.82].map((x) => (
         <mesh key={x} position={[x, 0.62, -0.25]}>
           <boxGeometry args={[0.04, 0.05, 1.4]} />
-          <meshBasicMaterial color="#f97316" transparent opacity={0.8} />
+          <meshBasicMaterial color="#0061ff" transparent opacity={0.8} />
         </mesh>
       ))}
       {/* translucent back panel */}
       <mesh position={[0, 0.78, -0.98]}>
         <planeGeometry args={[1.8, 1.45]} />
-        <meshPhysicalMaterial color="#0a1028" transparent opacity={0.45} roughness={0.15} metalness={0.2} side={THREE.DoubleSide} />
+        <meshPhysicalMaterial color="#0a101d" transparent opacity={0.45} roughness={0.15} metalness={0.2} side={THREE.DoubleSide} />
       </mesh>
       <Decal texture={labelTex} size={[0.88, 0.44]} position={[0, 1.26, 0.5]} />
       {/* status light */}
       <mesh position={[0.9, 1.68, 0.45]}>
         <sphereGeometry args={[0.045, 14, 14]} />
-        <meshBasicMaterial color="#34d399" toneMapped={false} />
+        <meshBasicMaterial color="#00f2fe" toneMapped={false} />
       </mesh>
     </group>
   )
@@ -1017,8 +1017,8 @@ export default function RobotArm({ progress, reduced, slotScreen, direct, rigSta
   return (
     <group ref={root} position={[0, -1.55, 0]}>
       <Platform />
-      <OrbitRing radius={2.55} tilt={[1.25, 0.2, 0.35]} color="#38bdf8" speed={0.05} reduced={reduced} />
-      <OrbitRing radius={2.95} tilt={[1.45, -0.3, -0.2]} color="#a78bfa" speed={-0.035} reduced={reduced} count={84} />
+      <OrbitRing radius={2.55} tilt={[1.25, 0.2, 0.35]} color="#4facfe" speed={0.05} reduced={reduced} />
+      <OrbitRing radius={2.95} tilt={[1.45, -0.3, -0.2]} color="#8a6bc0" speed={-0.035} reduced={reduced} count={84} />
 
       <group ref={base}>
         {/* pedestal — wide, layered, bolted flange */}
@@ -1034,7 +1034,7 @@ export default function RobotArm({ progress, reduced, slotScreen, direct, rigSta
           <cylinderGeometry args={[0.47, 0.66, 0.52, 48]} /><White />
         </mesh>
         <mesh position={[0, 0.14, 0]} rotation={[Math.PI / 2, 0, 0]}>
-          <torusGeometry args={[0.63, 0.05, 14, 56]} /><Orange />
+          <torusGeometry args={[0.63, 0.05, 14, 56]} /><BlueAccent />
         </mesh>
         <mesh position={[0, 0.52, 0]} rotation={[Math.PI / 2, 0, 0]}>
           <torusGeometry args={[0.5, 0.022, 12, 52]} />
@@ -1047,7 +1047,7 @@ export default function RobotArm({ progress, reduced, slotScreen, direct, rigSta
         <RoundedBox args={[0.42, 0.36, 0.05]} radius={0.035} position={[0, 0.34, 0.55]} castShadow>
           <DarkMetal />
         </RoundedBox>
-        {['#22d3ee', '#f97316', '#34d399'].map((c, i) => (
+        {['#60efff', '#0061ff', '#00f2fe'].map((c, i) => (
           <mesh key={c} position={[-0.12 + i * 0.12, 0.43, 0.585]}>
             <sphereGeometry args={[0.032, 14, 14]} />
             <meshBasicMaterial color={c} toneMapped={false} />
@@ -1055,7 +1055,7 @@ export default function RobotArm({ progress, reduced, slotScreen, direct, rigSta
         ))}
         <mesh position={[0, 0.34, 0.585]}>
           <boxGeometry args={[0.3, 0.035, 0.012]} />
-          <meshBasicMaterial color="#22d3ee" transparent opacity={0.85} />
+          <meshBasicMaterial color="#60efff" transparent opacity={0.85} />
         </mesh>
         <Decal texture={labelTexture('JR-01', '6-AXIS · 25 KG')} size={[0.34, 0.17]} position={[0, 0.2, 0.585]} />
         {/* cable port on pedestal back */}
@@ -1074,7 +1074,7 @@ export default function RobotArm({ progress, reduced, slotScreen, direct, rigSta
           <group ref={pistonAnchors[1]} position={[-0.34, 0.72, -0.3]} />
           <group ref={pistonAnchors[2]} position={[-0.38, 0.35, 0.3]} />
           <Cable points={[[-0.3, -0.05, -0.16], [-0.52, 0.55, -0.26], [-0.44, 1.15, -0.24], [-0.2, 1.45, -0.14]]} radius={0.048} />
-          <Cable points={[[-0.26, -0.02, 0.18], [-0.46, 0.6, 0.26], [-0.34, 1.2, 0.2]]} radius={0.026} color="#f97316" />
+          <Cable points={[[-0.26, -0.02, 0.18], [-0.46, 0.6, 0.26], [-0.34, 1.2, 0.2]]} radius={0.026} color="#0061ff" />
 
           <group ref={elbow} position={[0, 1.45, 0]}>
             <JointDisc radius={0.33} width={0.56} />
@@ -1087,7 +1087,7 @@ export default function RobotArm({ progress, reduced, slotScreen, direct, rigSta
               <JointDisc radius={0.23} width={0.44} />
               <group ref={pistonAnchors[5]} position={[-0.2, 0.28, -0.26]} />
               <mesh position={[0, 0.18, 0]} castShadow>
-                <cylinderGeometry args={[0.18, 0.23, 0.28, 36]} /><Orange />
+                <cylinderGeometry args={[0.18, 0.23, 0.28, 36]} /><BlueAccent />
               </mesh>
               <mesh position={[0, 0.05, 0]} rotation={[Math.PI / 2, 0, 0]}>
                 <torusGeometry args={[0.22, 0.028, 12, 40]} /><DarkMetal />
@@ -1105,7 +1105,7 @@ export default function RobotArm({ progress, reduced, slotScreen, direct, rigSta
               <Decal texture={warningTexture()} size={[0.3, 0.075]} position={[0, 0.42, 0.195]} />
               <mesh position={[0, 0.51, 0]} rotation={[Math.PI / 2, 0, 0]}>
                 <torusGeometry args={[0.13, 0.025, 12, 32]} />
-                <meshBasicMaterial color="#22d3ee" toneMapped={false} />
+                <meshBasicMaterial color="#60efff" toneMapped={false} />
               </mesh>
               <group position={[0, 0.48, 0]}>
                 <group ref={tip} position={[0, 0.45, 0]} />
