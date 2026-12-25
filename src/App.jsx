@@ -50,15 +50,15 @@ export default function App() {
     <div className="min-h-screen overflow-x-clip font-sans">
       {/* background glow */}
       <div aria-hidden className="pointer-events-none fixed inset-0 -z-10">
-        <div className="absolute -top-40 left-1/4 h-96 w-96 rounded-full bg-accent-cyan/20 blur-3xl" />
-        <div className="absolute bottom-0 right-0 h-96 w-96 rounded-full bg-accent-violet/20 blur-3xl" />
+        <div className="absolute -top-40 left-1/4 h-96 w-96 rounded-full bg-accent-cyan/35 blur-3xl dark:bg-accent-cyan/20" />
+        <div className="absolute bottom-0 right-0 h-96 w-96 rounded-full bg-accent-violet/30 blur-3xl dark:bg-accent-violet/20" />
       </div>
 
       <header className="fixed inset-x-0 top-0 z-40">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4">
           <a href="#top" className="text-xl font-black tracking-tight">JR<span className="text-accent-cyan">.</span></a>
           <nav className="glass hidden gap-1 rounded-full px-2 py-1.5 md:flex">
-            {NAV.map(l => <a key={l.href} href={l.href} className="rounded-full px-4 py-1.5 text-sm font-medium hover:bg-white/10">{l.label}</a>)}
+            {NAV.map(l => <a key={l.href} href={l.href} className="rounded-full px-4 py-1.5 text-sm font-medium hover:bg-slate-900/5 dark:hover:bg-white/10">{l.label}</a>)}
           </nav>
           <div className="flex items-center gap-3">
             {!reduced && (
@@ -77,24 +77,24 @@ export default function App() {
       {/* HERO + ASSEMBLY (arm canvas pinned behind hero→projects) */}
       <div ref={assembleRef} id="top" className="relative">
         <div className="pointer-events-none sticky top-0 h-screen">
-          <div aria-hidden className="absolute inset-0 z-10 bg-gradient-to-r from-[#050816]/75 via-transparent to-transparent" />
+          <div aria-hidden className={`absolute inset-0 z-10 ${dark ? 'bg-gradient-to-r from-[#050816]/75 via-transparent to-transparent' : 'bg-gradient-to-r from-[#eef4fb]/80 via-[#eef4fb]/25 to-transparent'} transition-colors duration-500`} />
           <Canvas camera={{ position: [0, 1.1, isMobile ? 10.5 : 7.6], fov: 45 }} dpr={isMobile ? [1, 1.5] : [1, 2]} shadows={!isMobile}>
-            <fog attach="fog" args={['#050816', 9, 18]} />
-            <ambientLight intensity={0.45} />
-            <directionalLight position={[5, 8, 5]} intensity={1.9} castShadow={!isMobile} shadow-mapSize={[1024, 1024]} />
-            <pointLight position={[-6, 3, 2]} color="#22d3ee" intensity={26} />
-            <pointLight position={[6, 2, -2]} color="#8b5cf6" intensity={22} />
-            <pointLight position={[2, -1, 4]} color="#f97316" intensity={6} />
-            <Sparkles count={isMobile ? 60 : 140} scale={[11, 6, 5]} position={[0, 1, -1.5]} size={2.2} speed={0.35} color="#7dd3fc" opacity={0.7} />
-            <Sparkles count={isMobile ? 30 : 70} scale={[10, 5, 4]} position={[1, 0.5, -2]} size={3.2} speed={0.2} color="#c4b5fd" opacity={0.55} />
+            <fog attach="fog" args={[dark ? '#050816' : '#e6effa', 9, 18]} />
+            <ambientLight intensity={dark ? 0.45 : 0.95} />
+            <directionalLight position={[5, 8, 5]} intensity={dark ? 1.9 : 2.5} castShadow={!isMobile} shadow-mapSize={[1024, 1024]} />
+            <pointLight position={[-6, 3, 2]} color="#22d3ee" intensity={dark ? 26 : 12} />
+            <pointLight position={[6, 2, -2]} color="#8b5cf6" intensity={dark ? 22 : 10} />
+            <pointLight position={[2, -1, 4]} color="#f97316" intensity={dark ? 6 : 4} />
+            <Sparkles count={isMobile ? 60 : 140} scale={[11, 6, 5]} position={[0, 1, -1.5]} size={2.2} speed={0.35} color={dark ? '#7dd3fc' : '#0284c7'} opacity={dark ? 0.7 : 0.55} />
+            <Sparkles count={isMobile ? 30 : 70} scale={[10, 5, 4]} position={[1, 0.5, -2]} size={3.2} speed={0.2} color={dark ? '#c4b5fd' : '#7c3aed'} opacity={dark ? 0.55 : 0.45} />
             <Suspense fallback={null}>
               <group position={[isMobile ? 0 : 1.95, isMobile ? -0.9 : -0.25, 0]} scale={isMobile ? 0.66 : 0.96}>
                 <RobotArm progress={progress} reduced={reduced} />
               </group>
               {!isMobile && <Environment preset="city" />}
             </Suspense>
-            <Grid position={[0, -1.62, 0]} args={[30, 30]} cellColor="#164e63" sectionColor="#155e75" fadeDistance={16} infiniteGrid />
-            {!isMobile && <ContactShadows position={[0, -1.6, 0]} opacity={0.55} scale={14} blur={2.4} />}
+            <Grid position={[0, -1.62, 0]} args={[30, 30]} cellColor={dark ? '#164e63' : '#a9c4de'} sectionColor={dark ? '#155e75' : '#7ea8cc'} fadeDistance={16} infiniteGrid />
+            {!isMobile && <ContactShadows position={[0, -1.6, 0]} opacity={dark ? 0.55 : 0.3} scale={14} blur={2.4} />}
           </Canvas>
         </div>
 
@@ -147,6 +147,7 @@ export default function App() {
       </div>
 
       <section id="skills" className="relative z-10 mx-auto max-w-6xl px-5 py-28 text-center">
+        <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 rounded-[3rem] bg-gradient-to-br from-cyan-200/40 via-white/30 to-violet-200/40 opacity-100 blur-2xl transition-opacity duration-500 dark:opacity-0" />
         <h2 className="text-4xl font-black">Skills</h2>
         <div className="mt-8"><TabPill tabs={Object.keys(skills)} active={skillTab} setActive={setSkillTab} reduced={reduced} /></div>
         <AnimatePresence mode="wait">
@@ -158,6 +159,7 @@ export default function App() {
       </section>
 
       <section id="contact" className="relative z-10 mx-auto max-w-3xl px-5 py-28">
+        <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 rounded-[3rem] bg-gradient-to-tr from-violet-200/40 via-white/30 to-cyan-200/40 opacity-100 blur-2xl transition-opacity duration-500 dark:opacity-0" />
         <h2 className="text-center text-4xl font-black">Let's build something</h2>
         <p className="mt-3 text-center opacity-75">
           <a className="text-accent-cyan hover:underline" href="mailto:jayrana.work.email@gmail.com">jayrana.work.email@gmail.com</a>
@@ -176,7 +178,7 @@ export default function App() {
         </form>
       </section>
 
-      <footer className="relative z-10 border-t border-white/10 px-5 py-10 text-center text-sm">
+      <footer className="relative z-10 border-t border-slate-900/10 dark:border-white/10 px-5 py-10 text-center text-sm">
         <SocialRow centered />
         <p className="mt-6 opacity-60">Built by Jay Rana · React Three Fiber robot arm, assembled on scroll</p>
       </footer>

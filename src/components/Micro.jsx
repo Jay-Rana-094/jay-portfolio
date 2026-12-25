@@ -97,9 +97,9 @@ export function OriginMenu({ open, links, onClose, reduced }) {
           exit={{ opacity: 0, scale: reduced ? 1 : 0.7 }}
           transition={{ duration: reduced ? 0 : 0.28, ease: [0.22, 1, 0.36, 1] }}
           style={{ transformOrigin: 'top right' }}
-          className="glass absolute right-4 top-16 z-50 flex w-52 flex-col gap-1 bg-navy-900/90 p-3">
+          className="glass absolute right-4 top-16 z-50 flex w-52 flex-col gap-1 bg-white/90 p-3 dark:bg-navy-900/90">
           {links.map(l => (
-            <a key={l.href} href={l.href} onClick={onClose} className="rounded-xl px-4 py-2.5 font-medium hover:bg-white/10">{l.label}</a>
+            <a key={l.href} href={l.href} onClick={onClose} className="rounded-xl px-4 py-2.5 font-medium hover:bg-slate-900/5 dark:hover:bg-white/10">{l.label}</a>
           ))}
         </motion.nav>
       )}

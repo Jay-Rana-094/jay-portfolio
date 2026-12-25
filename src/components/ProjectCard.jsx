@@ -32,10 +32,10 @@ export default function ProjectCard({ project, index, reduced }) {
       ) : (
         <motion.div initial={reduced ? false : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45 }}>
           <h3 className="text-2xl font-bold">{project.name}</h3>
-          <p className="mt-1 text-sm font-medium" style={{ color: project.color }}>{project.tag}</p>
+          <p className="project-tag mt-1 text-sm font-medium" style={{ color: project.color }}>{project.tag}</p>
           <p className="mt-3 leading-relaxed opacity-80">{project.desc}</p>
           <div className="mt-4 flex flex-wrap gap-2">
-            {project.stack.map(s => <span key={s} className="rounded-full border border-white/15 px-3 py-1 text-xs">{s}</span>)}
+            {project.stack.map(s => <span key={s} className="rounded-full border border-slate-900/15 dark:border-white/15 px-3 py-1 text-xs">{s}</span>)}
           </div>
           <div className="mt-5 flex gap-4 text-sm font-semibold">
             {project.live && <a className="text-accent-cyan hover:underline" href={project.live} target="_blank" rel="noreferrer">Live ↗</a>}

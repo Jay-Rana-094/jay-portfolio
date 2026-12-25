@@ -49,7 +49,7 @@ function AwsMark() {
 
 export function StatsBar() {
   return (
-    <div className="glass grid grid-cols-3 divide-x divide-white/10 rounded-2xl shadow-[0_0_24px_rgba(34,211,238,0.18),inset_0_1px_0_rgba(255,255,255,0.12)]">
+    <div className="glass grid grid-cols-3 divide-x divide-slate-900/10 dark:divide-white/10 rounded-2xl shadow-[0_0_24px_rgba(34,211,238,0.18),inset_0_1px_0_rgba(255,255,255,0.12)]">
       <div className="flex items-center gap-3 px-4 py-3.5 sm:px-5">
         <span className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-accent-cyan/30 bg-accent-cyan/10 text-accent-cyan shadow-[0_0_14px_rgba(34,211,238,0.35)] sm:flex">
           <GradCapIcon />
@@ -127,7 +127,7 @@ export function SocialRow({ centered = false }) {
           </a>
         ))}
       </div>
-      <span aria-hidden className="hidden h-10 w-px bg-white/15 sm:block" />
+      <span aria-hidden className="hidden h-10 w-px bg-slate-900/15 dark:bg-white/15 sm:block" />
       <p className="text-left leading-snug">
         <span className="flex items-center gap-1.5 font-semibold">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 text-accent-cyan" aria-hidden>
@@ -149,7 +149,7 @@ export function ScrollIndicator({ reduced }) {
       aria-label="Scroll down"
       className="group absolute bottom-6 left-1/2 z-10 flex -translate-x-1/2 flex-col items-center gap-2"
     >
-      <span className="flex h-10 w-6 items-start justify-center rounded-full border-2 border-white/35 pt-1.5 transition group-hover:border-accent-cyan/70">
+      <span className="flex h-10 w-6 items-start justify-center rounded-full border-2 border-slate-900/30 dark:border-white/35 pt-1.5 transition group-hover:border-accent-cyan/70">
         <span className={`h-2 w-1 rounded-full bg-accent-cyan shadow-[0_0_8px_rgba(34,211,238,0.9)] ${reduced ? '' : 'scroll-dot'}`} />
       </span>
       <span aria-hidden className="h-8 w-px bg-gradient-to-b from-accent-cyan/70 to-transparent" />
