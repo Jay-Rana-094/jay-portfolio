@@ -1,0 +1,163 @@
+import { Suspense, useEffect, useRef, useState } from 'react'
+import { Canvas } from '@react-three/fiber'
+import { ContactShadows, Environment, Grid } from '@react-three/drei'
+import gsap from 'gsap'
+import { ScrollTrigger } from 'gsap/ScrollTrigger'
+import { motion, AnimatePresence } from 'framer-motion'
+import RobotArm from './components/RobotArm'
+import ProjectCard from './components/ProjectCard'
+import { MagneticButton, SquashToggle, TabPill, ProgressButton, OriginMenu } from './components/Micro'
+import { projects, skills } from './data'
+
+gsap.registerPlugin(ScrollTrigger)
+
+const NAV = [
+  { label: 'About', href: '#about' },
+  { label: 'Projects', href: '#projects' },
+  { label: 'Skills', href: '#skills' },
+  { label: 'Contact', href: '#contact' },
+]
+
+export default function App() {
+  const [dark, setDark] = useState(true)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [skillTab, setSkillTab] = useState('Frontend')
+  const [reduced] = useState(() => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const [isMobile] = useState(() => typeof window !== 'undefined' && window.innerWidth < 768)
+  const progress = useRef(reduced ? 1 : 0)
+  const assembleRef = useRef(null)
+
+  useEffect(() => { document.documentElement.classList.toggle('dark', dark) }, [dark])
+
+  useEffect(() => {
+    if (reduced) { progress.current = 1; return }
+    const ctx = gsap.context(() => {
+      const state = { p: 0 }
+      gsap.to(state, {
+        p: 1, ease: 'none',
+        scrollTrigger: { trigger: assembleRef.current, start: 'top bottom', end: 'bottom top', scrub: 0.6 },
+        onUpdate: () => { progress.current = state.p },
+      })
+    })
+    return () => ctx.revert()
+  }, [reduced])
+
+  return (
+    <div className="min-h-screen overflow-x-clip font-sans">
+      {/* background glow */}
+      <div aria-hidden className="pointer-events-none fixed inset-0 -z-10">
+        <div className="absolute -top-40 left-1/4 h-96 w-96 rounded-full bg-accent-cyan/20 blur-3xl" />
+        <div className="absolute bottom-0 right-0 h-96 w-96 rounded-full bg-accent-violet/20 blur-3xl" />
+      </div>
+
+      <header className="fixed inset-x-0 top-0 z-40">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4">
+          <a href="#top" className="text-xl font-black tracking-tight">JR<span className="text-accent-cyan">.</span></a>
+          <nav className="glass hidden gap-1 rounded-full px-2 py-1.5 md:flex">
+            {NAV.map(l => <a key={l.href} href={l.href} className="rounded-full px-4 py-1.5 text-sm font-medium hover:bg-white/10">{l.label}</a>)}
+          </nav>
+          <div className="flex items-center gap-3">
+            <SquashToggle dark={dark} reduced={reduced} onToggle={() => setDark(d => !d)} />
+            <button className="glass rounded-full px-4 py-2 text-sm font-semibold md:hidden" onClick={() => setMenuOpen(o => !o)} aria-label="Menu">☰</button>
+          </div>
+        </div>
+        <OriginMenu open={menuOpen} links={NAV} reduced={reduced} onClose={() => setMenuOpen(false)} />
+      </header>
+
+      {/* HERO + ASSEMBLY (arm canvas pinned behind hero→projects) */}
+      <div ref={assembleRef} id="top" className="relative">
+        <div className="pointer-events-none sticky top-0 h-screen">
+          <Canvas camera={{ position: [0, 1.2, isMobile ? 9.5 : 7.2], fov: 45 }} dpr={isMobile ? [1, 1.5] : [1, 2]} shadows={!isMobile}>
+            <ambientLight intensity={0.5} />
+            <directionalLight position={[5, 8, 5]} intensity={1.6} castShadow={!isMobile} />
+            <pointLight position={[-6, 3, 2]} color="#22d3ee" intensity={18} />
+            <pointLight position={[6, 2, -2]} color="#8b5cf6" intensity={14} />
+            <Suspense fallback={null}>
+              <group position={[isMobile ? 0 : 1.6, isMobile ? -0.6 : -0.2, 0]} scale={isMobile ? 0.72 : 1}>
+                <RobotArm progress={progress} reduced={reduced} />
+              </group>
+              {!isMobile && <Environment preset="city" />}
+            </Suspense>
+            <Grid position={[0, -1.62, 0]} args={[30, 30]} cellColor="#164e63" sectionColor="#155e75" fadeDistance={16} infiniteGrid />
+            {!isMobile && <ContactShadows position={[0, -1.6, 0]} opacity={0.55} scale={14} blur={2.4} />}
+          </Canvas>
+        </div>
+
+        <section className="relative z-10 mx-auto -mt-[100vh] flex min-h-screen max-w-6xl flex-col justify-center px-5 pt-24">
+          <motion.div initial={reduced ? false : { opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7 }} className="max-w-xl">
+            <p className="mb-3 font-semibold text-accent-cyan">Hi, I'm</p>
+            <h1 className="text-6xl font-black leading-none tracking-tight sm:text-7xl">Jay Rana</h1>
+            <p className="mt-5 text-xl leading-relaxed opacity-85">
+              Full-Stack Developer — I build things that <span className="text-accent-cyan">remember</span>,{' '}
+              <span className="text-accent-violet">listen</span>, and <span className="text-accent-orange">ship</span>.
+            </p>
+            <div className="mt-8 flex flex-wrap gap-4">
+              <MagneticButton href="#projects" primary reduced={reduced}>View Projects</MagneticButton>
+              {/* TODO: point to hosted resume PDF when ready */}
+              <MagneticButton href="https://www.linkedin.com/in/jay-rana-77232832a/" reduced={reduced}>Download Resume</MagneticButton>
+            </div>
+            <div className="mt-10 flex flex-wrap gap-8">
+              {[['8.75', 'CGPA'], ['5+', 'projects shipped'], ['AWS', 'deployed live']].map(([v, l]) => (
+                <div key={l}><p className="text-3xl font-black">{v}</p><p className="text-sm opacity-70">{l}</p></div>
+              ))}
+            </div>
+          </motion.div>
+          <p className="mt-16 animate-bounce text-sm opacity-60">Scroll — watch the arm assemble my work ↓</p>
+        </section>
+
+        <section id="about" className="relative z-10 mx-auto max-w-6xl px-5 py-28">
+          <div className="glass max-w-2xl rounded-3xl p-8">
+            <h2 className="text-3xl font-black">About</h2>
+            <p className="mt-4 leading-relaxed opacity-85">
+              Final-year B.Tech CSE student at Sigma University, Vadodara. I build full-stack products with
+              React, Node.js, MongoDB and AWS — including my own NLP engine that scores resumes explainably,
+              point by point, with AI only as fallback. Currently shipping InterviewAce AI live in production.
+            </p>
+          </div>
+        </section>
+
+        <section id="projects" className="relative z-10 mx-auto max-w-6xl px-5 py-28">
+          <h2 className="text-4xl font-black">Projects <span className="text-accent-cyan">assembled</span></h2>
+          <p className="mt-2 opacity-70">Each card placed by the arm as you scroll.</p>
+          <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {projects.map((p, i) => <ProjectCard key={p.name} project={p} index={i} reduced={reduced} />)}
+          </div>
+        </section>
+      </div>
+
+      <section id="skills" className="relative z-10 mx-auto max-w-6xl px-5 py-28 text-center">
+        <h2 className="text-4xl font-black">Skills</h2>
+        <div className="mt-8"><TabPill tabs={Object.keys(skills)} active={skillTab} setActive={setSkillTab} reduced={reduced} /></div>
+        <AnimatePresence mode="wait">
+          <motion.div key={skillTab} initial={reduced ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={reduced ? {} : { opacity: 0, y: -8 }}
+            transition={{ duration: 0.25 }} className="mx-auto mt-10 flex max-w-2xl flex-wrap justify-center gap-3">
+            {skills[skillTab].map(s => <span key={s} className="glass rounded-full px-5 py-2.5 font-medium">{s}</span>)}
+          </motion.div>
+        </AnimatePresence>
+      </section>
+
+      <section id="contact" className="relative z-10 mx-auto max-w-3xl px-5 py-28">
+        <h2 className="text-center text-4xl font-black">Let's build something</h2>
+        <p className="mt-3 text-center opacity-75">
+          <a className="text-accent-cyan hover:underline" href="mailto:jayrana.work.email@gmail.com">jayrana.work.email@gmail.com</a>
+          {' · '}
+          <a className="text-accent-violet hover:underline" href="https://www.linkedin.com/in/jay-rana-77232832a/" target="_blank" rel="noreferrer">LinkedIn</a>
+          {' · '}
+          <a className="hover:underline" href="https://github.com/Jay-Rana-094" target="_blank" rel="noreferrer">GitHub</a>
+        </p>
+        <form className="glass mt-10 space-y-4 rounded-3xl p-8" onSubmit={e => e.preventDefault()}>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <input name="name" required placeholder="Your name" className="w-full rounded-2xl border border-white/10 bg-white/5 px-4 py-3 outline-none focus:border-accent-cyan" />
+            <input name="email" type="email" required placeholder="Your email" className="w-full rounded-2xl border border-white/10 bg-white/5 px-4 py-3 outline-none focus:border-accent-cyan" />
+          </div>
+          <textarea name="message" required rows={4} placeholder="Your message" className="w-full rounded-2xl border border-white/10 bg-white/5 px-4 py-3 outline-none focus:border-accent-cyan" />
+          <ProgressButton reduced={reduced} />
+        </form>
+      </section>
+
+      <footer className="relative z-10 border-t border-white/10 py-8 text-center text-sm opacity-60">
+        Built by Jay Rana · React Three Fiber robot arm, assembled on scroll
+      </footer>
+    </div>
+  )
+}

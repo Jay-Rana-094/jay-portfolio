@@ -1,0 +1,11 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+html{scroll-behavior:smooth}
+body{@apply bg-navy-950 text-slate-100 antialiased}
+html:not(.dark) body{@apply bg-slate-50 text-slate-900}
+.glass{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);backdrop-filter:blur(12px)}
+html:not(.dark) .glass{background:rgba(15,23,42,.04);border-color:rgba(15,23,42,.1)}
+@keyframes shimmer{0%{background-position:-200% 0}100%{background-position:200% 0}}
+.skeleton{background:linear-gradient(100deg,rgba(255,255,255,.06) 40%,rgba(34,211,238,.28) 50%,rgba(255,255,255,.06) 60%);background-size:200% 100%;animation:shimmer 1.1s linear infinite}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.skeleton{animation:none}}
