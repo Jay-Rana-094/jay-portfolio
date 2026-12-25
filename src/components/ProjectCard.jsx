@@ -1,36 +1,92 @@
-import { useEffect, useRef, useState } from 'react'
-import { motion, useScroll, useVelocity, useSpring, useTransform, useInView } from 'framer-motion'
+import { useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
+import { motion, useScroll, useVelocity, useSpring, useTransform } from 'framer-motion'
+import { landedAmount, clamp01 } from '../placement'
 
-// Skeleton handoff: shimmer reveals content, no hard swap.
+// DOM card synced to the robot arm: skeleton while its 3D card is in the
+// rack / being carried; when the arm places it, a ghost flies from the
+// 3D card's screen position into this card's slot and the content lands
+// with a spring + accent glow. Scrolling up reverses it back to skeleton.
+// All scrubbed from the shared scroll-progress ref in one rAF loop,
+// transform/opacity only, styles written directly (no re-renders).
 // Velocity tilt: card tilts with scroll speed, settles when still.
-export default function ProjectCard({ project, index, reduced }) {
+export default function ProjectCard({ project, index, reduced, progress, slotScreen }) {
   const ref = useRef(null)
-  const inView = useInView(ref, { once: true, margin: '-80px' })
-  const [revealed, setRevealed] = useState(reduced)
-  useEffect(() => {
-    if (!inView || reduced) { if (reduced) setRevealed(true); return }
-    const t = setTimeout(() => setRevealed(true), 650 + index * 120)
-    return () => clearTimeout(t)
-  }, [inView, index, reduced])
+  const innerRef = useRef(null)
+  const skeletonRef = useRef(null)
+  const ghostRef = useRef(null)
 
   const { scrollY } = useScroll()
   const vel = useVelocity(scrollY)
   const smoothVel = useSpring(vel, { stiffness: 120, damping: 30 })
   const tilt = useTransform(smoothVel, [-1200, 0, 1200], [-4, 0, 4])
 
+  useEffect(() => {
+    if (reduced) return
+    let raf
+    let lastT = -1
+    const tick = () => {
+      raf = requestAnimationFrame(tick)
+      const card = ref.current, inner = innerRef.current
+      const skeleton = skeletonRef.current, ghost = ghostRef.current
+      if (!card || !inner || !skeleton) return
+      const t = landedAmount(index, progress.current)
+      if (Math.abs(t - lastT) < 0.0005 && t !== 0 && t !== 1) return
+      if (t === lastT) return
+      lastT = t
+
+      // content lands from the arm side (right) with a slight overshoot
+      const back = 1 + 2.2 * Math.pow(t - 1, 3) + 1.2 * Math.pow(t - 1, 2) // easeOutBack-ish
+      const e = t >= 1 ? 1 : Math.max(0, back)
+      inner.style.opacity = String(clamp01(t * 1.6))
+      inner.style.transform =
+        `perspective(900px) translateX(${(1 - e) * 130}px) translateY(${(1 - e) * -26}px)` +
+        ` rotateY(${(1 - e) * -16}deg) scale(${0.9 + 0.1 * e})`
+      inner.style.pointerEvents = t > 0.85 ? 'auto' : 'none'
+      skeleton.style.opacity = String(1 - clamp01(t * 1.8))
+
+      // accent glow flash as it lands
+      const glow = t > 0.7 && t < 1 ? Math.sin(((t - 0.7) / 0.3) * Math.PI) : 0
+      card.style.boxShadow = glow > 0.01
+        ? `0 0 ${34 * glow}px ${project.color}66, inset 0 0 0 1px ${project.color}${Math.round(glow * 160).toString(16).padStart(2, '0')}`
+        : ''
+
+      // ghost flies from the 3D card's screen position into this slot
+      if (ghost) {
+        const from = slotScreen?.current?.[index]
+        if (t > 0.02 && t < 0.98 && from) {
+          const rect = card.getBoundingClientRect()
+          const gx = from.x + (rect.left + rect.width / 2 - from.x) * t
+          const gy = from.y + (rect.top + rect.height / 2 - from.y) * t
+            - Math.sin(t * Math.PI) * 46 // arc
+          const scale = 0.55 + (rect.width / 230 - 0.55) * t
+          ghost.style.opacity = String(Math.sin(clamp01(t) * Math.PI) * 0.95)
+          ghost.style.transform =
+            `translate(-50%, -50%) translate(${gx}px, ${gy}px) rotate(${(1 - t) * -7}deg) scale(${scale})`
+        } else {
+          ghost.style.opacity = '0'
+        }
+      }
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [index, reduced, progress, slotScreen, project.color])
+
   return (
-    <motion.article ref={ref} style={reduced ? {} : { rotateX: tilt, transformPerspective: 900 }}
-      className="glass group relative overflow-hidden rounded-3xl p-6">
-      <div className="absolute inset-x-0 top-0 h-1" style={{ background: project.color }} />
-      {!revealed ? (
-        <div aria-hidden className="space-y-3">
-          <div className="skeleton h-6 w-2/3 rounded-lg" />
-          <div className="skeleton h-4 w-1/3 rounded-lg" />
-          <div className="skeleton h-16 w-full rounded-lg" />
-          <div className="flex gap-2">{[1,2,3].map(i => <div key={i} className="skeleton h-6 w-16 rounded-full" />)}</div>
-        </div>
-      ) : (
-        <motion.div initial={reduced ? false : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45 }}>
+    <>
+      <motion.article ref={ref} style={reduced ? {} : { rotateX: tilt, transformPerspective: 900 }}
+        className="glass group relative overflow-hidden rounded-3xl p-6">
+        <div className="absolute inset-x-0 top-0 h-1" style={{ background: project.color }} />
+        {!reduced && (
+          <div ref={skeletonRef} aria-hidden className="pointer-events-none absolute inset-0 space-y-3 p-6">
+            <div className="skeleton h-6 w-2/3 rounded-lg" />
+            <div className="skeleton h-4 w-1/3 rounded-lg" />
+            <div className="skeleton h-16 w-full rounded-lg" />
+            <div className="flex gap-2">{[1, 2, 3].map(i => <div key={i} className="skeleton h-6 w-16 rounded-full" />)}</div>
+            <p className="pt-2 text-xs font-medium uppercase tracking-widest opacity-50">Waiting for the arm…</p>
+          </div>
+        )}
+        <div ref={innerRef} style={reduced ? {} : { opacity: 0, willChange: 'transform, opacity' }}>
           <h3 className="text-2xl font-bold">{project.name}</h3>
           <p className="project-tag mt-1 text-sm font-medium" style={{ color: project.color }}>{project.tag}</p>
           <p className="mt-3 leading-relaxed opacity-80">{project.desc}</p>
@@ -41,8 +97,18 @@ export default function ProjectCard({ project, index, reduced }) {
             {project.live && <a className="text-accent-cyan hover:underline" href={project.live} target="_blank" rel="noreferrer">Live ↗</a>}
             {project.github && <a className="text-accent-violet hover:underline" href={project.github} target="_blank" rel="noreferrer">GitHub ↗</a>}
           </div>
-        </motion.div>
+        </div>
+      </motion.article>
+      {!reduced && createPortal(
+        <div ref={ghostRef} aria-hidden
+          className="pointer-events-none fixed left-0 top-0 z-30 w-[230px] overflow-hidden rounded-2xl border border-white/25 bg-[#0a1028]/85 p-4 opacity-0 shadow-2xl backdrop-blur-md"
+          style={{ willChange: 'transform, opacity' }}>
+          <div className="absolute inset-x-0 top-0 h-1" style={{ background: project.color }} />
+          <p className="text-lg font-bold text-white">{project.name}</p>
+          <p className="mt-0.5 text-xs font-medium" style={{ color: project.color }}>{project.tag}</p>
+        </div>,
+        document.body,
       )}
-    </motion.article>
+    </>
   )
 }

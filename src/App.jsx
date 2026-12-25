@@ -28,6 +28,7 @@ export default function App() {
   const [reduced] = useState(() => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
   const [isMobile] = useState(() => typeof window !== 'undefined' && window.innerWidth < 768)
   const progress = useRef(reduced ? 1 : 0)
+  const slotScreen = useRef([]) // 3D card screen positions, written by RobotArm
   const assembleRef = useRef(null)
 
   useEffect(() => { document.documentElement.classList.toggle('dark', dark) }, [dark])
@@ -89,7 +90,7 @@ export default function App() {
             <Sparkles count={isMobile ? 30 : 70} scale={[10, 5, 4]} position={[1, 0.5, -2]} size={3.2} speed={0.2} color={dark ? '#c4b5fd' : '#7c3aed'} opacity={dark ? 0.55 : 0.45} />
             <Suspense fallback={null}>
               <group position={[isMobile ? 0 : 1.95, isMobile ? -0.9 : -0.25, 0]} scale={isMobile ? 0.66 : 0.96}>
-                <RobotArm progress={progress} reduced={reduced} />
+                <RobotArm progress={progress} reduced={reduced} slotScreen={slotScreen} />
               </group>
               {!isMobile && <Environment preset="city" />}
             </Suspense>
@@ -141,7 +142,7 @@ export default function App() {
           <h2 className="text-4xl font-black">Projects <span className="text-accent-cyan">assembled</span></h2>
           <p className="mt-2 opacity-70">Each card placed by the arm as you scroll.</p>
           <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {projects.map((p, i) => <ProjectCard key={p.name} project={p} index={i} reduced={reduced} />)}
+            {projects.map((p, i) => <ProjectCard key={p.name} project={p} index={i} reduced={reduced} progress={progress} slotScreen={slotScreen} />)}
           </div>
         </section>
       </div>

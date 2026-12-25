@@ -677,13 +677,14 @@ function CardRack() {
   )
 }
 
-export default function RobotArm({ progress, reduced }) {
+export default function RobotArm({ progress, reduced, slotScreen }) {
   const root = useRef(), base = useRef(), shoulder = useRef(), elbow = useRef(), wrist = useRef(), tip = useRef()
   const fingers = [useRef(), useRef(), useRef()]
   const pistonAnchors = [useRef(), useRef(), useRef(), useRef(), useRef(), useRef()]
   const cards = [useRef(), useRef(), useRef(), useRef(), useRef()]
   const tmp = useMemo(() => new THREE.Vector3(), [])
   const slotV = useMemo(() => new THREE.Vector3(), [])
+  const projV = useMemo(() => new THREE.Vector3(), [])
   const prevPose = useRef(null)
   const smoothVel = useRef(0)
   const prevGrip = useRef(0)
@@ -800,6 +801,16 @@ export default function RobotArm({ progress, reduced }) {
         settleToSlot(smooth((p - releaseP) / (w1 - releaseP)))
         card.rotation.z = 0
       } else restInSlot()
+
+      // publish this card's screen position for the DOM fly-to ghost
+      if (slotScreen) {
+        card.updateWorldMatrix(true, false)
+        const v = card.getWorldPosition(projV).project(state.camera)
+        slotScreen.current[i] = {
+          x: (v.x * 0.5 + 0.5) * state.size.width,
+          y: (-v.y * 0.5 + 0.5) * state.size.height,
+        }
+      }
     })
   })
 
