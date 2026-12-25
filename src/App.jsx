@@ -5,6 +5,7 @@ import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { motion, AnimatePresence } from 'framer-motion'
 import RobotArm from './components/RobotArm'
+import { armSound } from './components/armSound'
 import ProjectCard from './components/ProjectCard'
 import { MagneticButton, SquashToggle, TabPill, ProgressButton, OriginMenu } from './components/Micro'
 import { projects, skills } from './data'
@@ -20,6 +21,7 @@ const NAV = [
 
 export default function App() {
   const [dark, setDark] = useState(true)
+  const [soundOn, setSoundOn] = useState(true)
   const [menuOpen, setMenuOpen] = useState(false)
   const [skillTab, setSkillTab] = useState('Frontend')
   const [reduced] = useState(() => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
@@ -28,6 +30,7 @@ export default function App() {
   const assembleRef = useRef(null)
 
   useEffect(() => { document.documentElement.classList.toggle('dark', dark) }, [dark])
+  useEffect(() => { armSound.configure({ enabled: soundOn, reduced }) }, [soundOn, reduced])
 
   useEffect(() => {
     if (reduced) { progress.current = 1; return }
@@ -57,6 +60,12 @@ export default function App() {
             {NAV.map(l => <a key={l.href} href={l.href} className="rounded-full px-4 py-1.5 text-sm font-medium hover:bg-white/10">{l.label}</a>)}
           </nav>
           <div className="flex items-center gap-3">
+            {!reduced && (
+              <button className="glass rounded-full px-3 py-2 text-sm" onClick={() => setSoundOn(o => !o)}
+                aria-label={soundOn ? 'Mute arm sound' : 'Unmute arm sound'} title={soundOn ? 'Arm sound on' : 'Arm sound off'}>
+                {soundOn ? '🔊' : '🔇'}
+              </button>
+            )}
             <SquashToggle dark={dark} reduced={reduced} onToggle={() => setDark(d => !d)} />
             <button className="glass rounded-full px-4 py-2 text-sm font-semibold md:hidden" onClick={() => setMenuOpen(o => !o)} aria-label="Menu">☰</button>
           </div>

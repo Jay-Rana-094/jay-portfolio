@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import { RoundedBox } from '@react-three/drei'
 import * as THREE from 'three'
 import { projects } from '../data'
+import { armSound } from './armSound'
 
 // Detailed procedural robot arm (no GLTF) matching the approved visual:
 // white/orange industrial arm, joint discs with orange rings + bolts, cables,
@@ -25,7 +26,7 @@ const CARD_POSES = [
   { pos: [-1.85, 0.85, 0.1], rotY: 0.18 },
   { pos: [2.0, 0.15, -0.15], rotY: -0.2 },
   { pos: [-1.95, -0.35, -0.35], rotY: 0.22 },
-  { pos: [0.15, 2.75, -0.85], rotY: 0.05 },
+  { pos: [0.15, 2.5, -0.85], rotY: 0.05 },
 ]
 
 /* ---------- materials ---------- */
@@ -537,39 +538,73 @@ function Platform() {
 
 
 /* ---------- choreography ----------
-   Pose keyframes solved with 2-link IK (shoulder/elbow/wrist, gripper
-   pointing down at the card's top edge like the visual). Scroll progress
-   interpolates between poses: hero holds InterviewAce AI, carries and
-   places it, then reaches to each next card — gripper closes, card pops
-   in, gripper opens, arm moves on. `grip`: 0 = closed, 1 = open. */
-const POSES = [
-  { p: 0.00, base: -0.18, sh: 0.267, el: -1.088, wr: -1.529, grip: 0 },   // hero: holding InterviewAce
-  { p: 0.10, base: -0.05, sh: 0.320, el: -0.761, wr: -1.759, grip: 0 },   // carry / lift
-  { p: 0.20, base: -0.20, sh: -0.013, el: -0.673, wr: -1.714, grip: 0 },  // place into slot
-  { p: 0.25, base: -0.20, sh: -0.013, el: -0.673, wr: -1.714, grip: 1 },  // release
-  { p: 0.31, base: 0.10, sh: 0.560, el: -1.084, wr: -1.376, grip: 0.8 },  // retract
-  { p: 0.38, base: 0.25, sh: 1.374, el: -1.753, wr: -3.504, grip: 1 },    // reach AURA (left)
-  { p: 0.43, base: 0.25, sh: 1.450, el: -1.900, wr: -3.420, grip: 0 },    // grip -> AURA pops in
-  { p: 0.47, base: 0.25, sh: 1.450, el: -1.900, wr: -3.420, grip: 1 },    // release AURA
-  { p: 0.53, base: 0.00, sh: 0.349, el: -0.393, wr: -2.157, grip: 0.8 },  // center
-  { p: 0.59, base: -0.20, sh: -0.320, el: -1.631, wr: -1.049, grip: 1 },  // reach Nexture (right, low)
-  { p: 0.64, base: -0.20, sh: -0.380, el: -1.750, wr: -0.980, grip: 0 },  // grip -> Nexture pops in
-  { p: 0.68, base: -0.20, sh: -0.380, el: -1.750, wr: -0.980, grip: 1 },  // release Nexture
-  { p: 0.72, base: 0.15, sh: 0.900, el: -1.600, wr: -2.600, grip: 0.8 },  // swing across
-  { p: 0.77, base: 0.25, sh: 2.117, el: -1.989, wr: -3.611, grip: 1 },    // reach SentinelAI (left, low)
-  { p: 0.82, base: 0.25, sh: 2.180, el: -2.100, wr: -3.530, grip: 0 },    // grip -> SentinelAI pops in
-  { p: 0.85, base: 0.25, sh: 2.180, el: -2.100, wr: -3.530, grip: 1 },    // release SentinelAI
-  { p: 0.90, base: 0.05, sh: 1.464, el: -1.398, wr: -1.165, grip: 0.6 },  // point up at AirSketch
-  { p: 0.95, base: -0.10, sh: 0.325, el: -0.778, wr: -1.546, grip: 1 },   // present / rest
-  { p: 1.00, base: -0.10, sh: 0.325, el: -0.778, wr: -1.546, grip: 0.85 },
+   Cards never materialize at the gripper or slot. InterviewAce starts held
+   in the hero; the other four wait stacked in a rack BEHIND the arm
+   (back-left, z<0). Per card, on scroll: base turns to the rack, arm
+   reaches back/down, gripper opens -> closes on the card's top edge,
+   lifts it out, swings around carrying it (locked to the gripper tip),
+   places it in its slot, releases, retracts. Next card slides/rises to
+   the pick position while the arm is busy. Everything is a pure function
+   of scroll progress, so scrolling back up reverses the whole sequence.
+   Poses are IK-solved (2-link + wrist) for gripper-tip targets;
+   held card center = tip + (0,-0.58,0). `grip`: 0 = closed, 1 = open. */
+const RACK = { x: -1.62, z: -1.3, pickY: 0.62, rotY: 0.42 }
+const PICK = [RACK.x, RACK.pickY, RACK.z]
+// named tip poses: [base, shoulder, elbow, wrist]
+const TIP = {
+  hero:      [-0.174,  0.026, -0.814, -1.612], // holding InterviewAce
+  iaLift:    [-0.160, -0.109, -0.502, -1.639],
+  iaPlace:   [-0.150, -0.098, -0.636, -1.516],
+  retract:   [-0.059,  0.062, -0.325, -2.136],
+  rackHover: [ 2.465, -0.184, -1.219, -0.997], // turned to rack, above pick
+  rackPick:  [ 2.465, -0.202, -1.634, -0.564], // fingers at card top edge
+  rackLift:  [ 2.465, -0.224, -0.997, -1.180], // card lifted clear of rack
+  present:   [-0.353,  0.165, -0.711, -1.854],
+}
+// per-card slot hover/place tip poses (cards 1..4)
+const SLOT_TIP = [
+  null,
+  { hover: [3.195, -0.026, -1.397, -0.977], place: [3.195, -0.021, -1.645, -0.734] }, // AURA
+  { hover: [0.075, -0.146, -1.660, -0.595], place: [0.075, -0.307, -1.935, -0.158] }, // Nexture
+  { hover: [2.964, -0.241, -1.905, -0.254], place: [2.964, -0.590, -2.079,  0.269] }, // SentinelAI
+  { hover: [1.396,  0.242, -0.481, -1.411], place: [1.396,  0.311, -0.652, -1.459] }, // AirSketch
 ]
-// Card pop-in windows (InterviewAce is held from the start, placed at p=.20)
-const POP = [null, [0.40, 0.46], [0.61, 0.67], [0.78, 0.84], [0.90, 0.96]]
-const RELEASE = [0.20, 0.27] // held card settles into its slot
-const HOLD_OFFSET = new THREE.Vector3(0.28, -0.53, 0) // card hangs from fingertips
+// scroll windows per rack card (cards 1..4); IA places 0..0.19, present 0.93..1
+const WINDOWS = [null, [0.19, 0.375], [0.375, 0.56], [0.56, 0.745], [0.745, 0.93]]
+// sub-steps inside a window: turn, descend, close, lift, swing, place, release, retract
+const SUB = { hover: 0.2, pick: 0.34, close: 0.42, lift: 0.55, slotHover: 0.78, place: 0.88, release: 0.94 }
+const GRIP_AT = 0.4   // card becomes held (grip mostly closed)
+const RELEASE_AT = 0.91 // card starts settling into slot
+
+function buildKeyframes() {
+  const kf = []
+  const add = (p, pose, grip) => kf.push({ p, base: pose[0], sh: pose[1], el: pose[2], wr: pose[3], grip })
+  add(0.0, TIP.hero, 0)
+  add(0.07, TIP.iaLift, 0)
+  add(0.13, TIP.iaPlace, 0)
+  add(0.16, TIP.iaPlace, 1)      // release InterviewAce
+  add(0.19, TIP.retract, 1)
+  for (let i = 1; i <= 4; i++) {
+    const [w0, w1] = WINDOWS[i]
+    const at = (f) => w0 + f * (w1 - w0)
+    add(at(SUB.hover), TIP.rackHover, 1)          // turn back to rack
+    add(at(SUB.pick), TIP.rackPick, 1)            // reach down to card
+    add(at(SUB.close), TIP.rackPick, 0)           // gripper closes on top edge
+    add(at(SUB.lift), TIP.rackLift, 0)            // lift out of rack
+    add(at(SUB.slotHover), SLOT_TIP[i].hover, 0)  // swing around, carrying
+    add(at(SUB.place), SLOT_TIP[i].place, 0)      // lower into slot
+    add(at(SUB.release), SLOT_TIP[i].place, 1)    // release
+    add(w1, SLOT_TIP[i].hover, 1)                 // retract above slot
+  }
+  add(0.965, TIP.present, 0.9)
+  add(1.0, TIP.present, 0.8)
+  return kf
+}
+const POSES = buildKeyframes()
+const HOLD_DROP = 0.58 // held card center hangs this far below gripper tip
 
 const smooth = (x) => { x = THREE.MathUtils.clamp(x, 0, 1); return x * x * (3 - 2 * x) }
-const backOut = (x) => { const c = 1.70158; x = THREE.MathUtils.clamp(x, 0, 1); return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2) }
+const clamp01 = (x) => THREE.MathUtils.clamp(x, 0, 1)
 
 function poseAt(p) {
   let i = 0
@@ -580,6 +615,68 @@ function poseAt(p) {
   return { base: mix('base'), sh: mix('sh'), el: mix('el'), wr: mix('wr'), grip: mix('grip') }
 }
 
+/* Card rack behind the arm: dark frame, conveyor bed with rollers, guide
+   rails, glowing front strip, "NEXT UP" plate. Upcoming cards wait stacked
+   in it (edges peeking), next card slides to the pick position. */
+function CardRack() {
+  const labelTex = useMemo(() => labelTexture('NEXT UP', 'PROJECT QUEUE', '#22d3ee'), [])
+  return (
+    <group position={[RACK.x, 0, RACK.z]} rotation={[0, RACK.rotY, 0]}>
+      {/* conveyor bed */}
+      <RoundedBox args={[1.9, 0.12, 1.5]} radius={0.04} position={[0, 0.02, -0.25]} castShadow receiveShadow>
+        <DarkMetal />
+      </RoundedBox>
+      {[-0.55, -0.3, -0.05, 0.2].map((z) => (
+        <mesh key={z} position={[0, 0.1, z]} rotation={[0, 0, Math.PI / 2]}>
+          <cylinderGeometry args={[0.045, 0.045, 1.7, 18]} /><Steel />
+        </mesh>
+      ))}
+      {/* glowing front strip */}
+      <mesh position={[0, 0.06, 0.52]}>
+        <boxGeometry args={[1.9, 0.035, 0.035]} />
+        <meshBasicMaterial color="#22d3ee" toneMapped={false} />
+      </mesh>
+      {/* corner posts + top frame */}
+      {[[-0.9, 0.45], [0.9, 0.45], [-0.9, -0.95], [0.9, -0.95]].map(([x, z]) => (
+        <mesh key={`${x}${z}`} position={[x, 0.75, z]} castShadow>
+          <boxGeometry args={[0.09, 1.5, 0.09]} /><DarkMetal />
+        </mesh>
+      ))}
+      <mesh position={[0, 1.52, 0.45]} castShadow><boxGeometry args={[1.9, 0.09, 0.09]} /><DarkMetal /></mesh>
+      <mesh position={[0, 1.52, -0.95]} castShadow><boxGeometry args={[1.9, 0.09, 0.09]} /><DarkMetal /></mesh>
+      {[-0.9, 0.9].map((x) => (
+        <mesh key={x} position={[x, 1.52, -0.25]} castShadow>
+          <boxGeometry args={[0.09, 0.09, 1.5]} /><DarkMetal />
+        </mesh>
+      ))}
+      {/* orange post caps */}
+      {[[-0.9, 0.45], [0.9, 0.45]].map(([x, z]) => (
+        <mesh key={`${x}${z}`} position={[x, 1.6, z]}>
+          <boxGeometry args={[0.13, 0.07, 0.13]} /><Orange />
+        </mesh>
+      ))}
+      {/* side guide rails the cards slide between */}
+      {[-0.82, 0.82].map((x) => (
+        <mesh key={x} position={[x, 0.62, -0.25]}>
+          <boxGeometry args={[0.04, 0.05, 1.4]} />
+          <meshBasicMaterial color="#f97316" transparent opacity={0.8} />
+        </mesh>
+      ))}
+      {/* translucent back panel */}
+      <mesh position={[0, 0.78, -0.98]}>
+        <planeGeometry args={[1.8, 1.45]} />
+        <meshPhysicalMaterial color="#0a1028" transparent opacity={0.45} roughness={0.15} metalness={0.2} side={THREE.DoubleSide} />
+      </mesh>
+      <Decal texture={labelTex} size={[0.62, 0.31]} position={[0, 1.28, 0.5]} />
+      {/* status light */}
+      <mesh position={[0.9, 1.68, 0.45]}>
+        <sphereGeometry args={[0.045, 14, 14]} />
+        <meshBasicMaterial color="#34d399" toneMapped={false} />
+      </mesh>
+    </group>
+  )
+}
+
 export default function RobotArm({ progress, reduced }) {
   const root = useRef(), base = useRef(), shoulder = useRef(), elbow = useRef(), wrist = useRef(), tip = useRef()
   const fingers = [useRef(), useRef(), useRef()]
@@ -587,8 +684,11 @@ export default function RobotArm({ progress, reduced }) {
   const cards = [useRef(), useRef(), useRef(), useRef(), useRef()]
   const tmp = useMemo(() => new THREE.Vector3(), [])
   const slotV = useMemo(() => new THREE.Vector3(), [])
+  const prevPose = useRef(null)
+  const smoothVel = useRef(0)
+  const prevGrip = useRef(0)
 
-  useFrame((state) => {
+  useFrame((state, delta) => {
     const p = reduced ? 1 : progress.current
     const t = reduced ? 0 : state.clock.elapsedTime
     const pose = poseAt(p)
@@ -608,11 +708,29 @@ export default function RobotArm({ progress, reduced }) {
     const fingerX = THREE.MathUtils.lerp(0.07, 0.21, gripOpen)
     fingers.forEach((f) => { if (f.current) f.current.position.x = fingerX })
 
+    // hydraulic sound follows joint angular velocity; clunk/hiss on grip
+    if (!reduced) {
+      const dt = Math.min(Math.max(delta, 0.001), 0.05)
+      if (prevPose.current) {
+        const dAng = Math.abs(pose.base - prevPose.current.base)
+          + Math.abs(pose.sh - prevPose.current.sh)
+          + Math.abs(pose.el - prevPose.current.el)
+          + Math.abs(pose.wr - prevPose.current.wr)
+        const vel = dAng / dt
+        smoothVel.current += (vel - smoothVel.current) * 0.12
+        armSound.update(smoothVel.current)
+        if (prevGrip.current > 0.25 && pose.grip <= 0.25) armSound.gripEvent(true)
+        if (prevGrip.current < 0.75 && pose.grip >= 0.75) armSound.gripEvent(false)
+      }
+      prevPose.current = pose
+      prevGrip.current = pose.grip
+    }
+
     // gripper tip in root-local space (held card follows it exactly)
     let heldPos = null
     if (tip.current && root.current) {
       tip.current.updateWorldMatrix(true, false)
-      heldPos = root.current.worldToLocal(tip.current.getWorldPosition(tmp)).add(HOLD_OFFSET)
+      heldPos = root.current.worldToLocal(tip.current.getWorldPosition(tmp)); heldPos.y -= HOLD_DROP
     }
 
     cards.forEach((cardRef, i) => {
@@ -620,36 +738,68 @@ export default function RobotArm({ progress, reduced }) {
       if (!card) return
       const slot = CARD_POSES[i]
       const floatY = reduced ? 0 : Math.sin(t * 1.1 + i * 1.7) * 0.06
-      card.rotation.y = slot.rotY + (reduced ? 0 : Math.sin(t * 0.55 + i) * 0.05)
-      card.rotation.z = reduced ? 0 : Math.sin(t * 0.7 + i * 2.1) * 0.02
+      card.visible = true
 
-      if (i === 0 && heldPos) {
-        // InterviewAce: gripped in hero, carried, placed, released
-        if (p < RELEASE[0]) {
-          card.position.copy(heldPos)
-          card.rotation.z += Math.sin(t * 1.3) * 0.03 * idle // pendulum sway while held
-        } else {
-          const k = smooth((p - RELEASE[0]) / (RELEASE[1] - RELEASE[0]))
-          card.position.lerpVectors(heldPos, slotV.set(slot.pos[0], slot.pos[1] + floatY * k, slot.pos[2]), k)
-          card.position.y += Math.sin(k * Math.PI) * 0.04 // settle hop
-        }
+      const settleToSlot = (k) => {
+        // blend from gripper-held position into the floating slot
+        card.position.lerpVectors(heldPos, slotV.set(slot.pos[0], slot.pos[1] + floatY, slot.pos[2]), k)
+        card.position.y += Math.sin(k * Math.PI) * 0.03
+        card.rotation.y = THREE.MathUtils.lerp(RACK.rotY, slot.rotY, k)
         card.scale.setScalar(1)
-        card.visible = true
+      }
+      const restInSlot = () => {
+        card.position.set(slot.pos[0], slot.pos[1] + floatY, slot.pos[2])
+        card.rotation.y = slot.rotY + (reduced ? 0 : Math.sin(t * 0.55 + i) * 0.05)
+        card.rotation.z = reduced ? 0 : Math.sin(t * 0.7 + i * 2.1) * 0.02
+        card.scale.setScalar(1)
+      }
+
+      if (reduced || !heldPos) { restInSlot(); return }
+
+      if (i === 0) {
+        // InterviewAce: held in hero, carried, placed, released
+        if (p < 0.145) {
+          card.position.copy(heldPos)
+          card.rotation.y = slot.rotY
+          card.rotation.z = Math.sin(t * 1.3) * 0.03 // pendulum sway while held
+          card.scale.setScalar(1)
+        } else if (p < 0.19) {
+          settleToSlot(smooth((p - 0.145) / 0.045))
+          card.rotation.z = 0
+        } else restInSlot()
         return
       }
 
-      // other cards pop in as the gripper closes next to them
-      const [start, end] = POP[i]
-      const local = THREE.MathUtils.clamp((p - start) / (end - start), 0, 1)
-      const pop = reduced ? 1 : backOut(local)
-      card.scale.setScalar(Math.max(pop, 0.0001))
-      card.visible = local > 0 || reduced
-      card.position.set(
-        slot.pos[0],
-        slot.pos[1] - (1 - smooth(local)) * 0.3 + floatY * smooth(local),
-        slot.pos[2],
-      )
-      card.rotation.y += (1 - smooth(local)) * 0.9
+      // rack cards: stack -> slide to pick -> held/carried -> slot
+      const [w0, w1] = WINDOWS[i]
+      const len = w1 - w0
+      const gripP = w0 + GRIP_AT * len
+      const releaseP = w0 + RELEASE_AT * len
+      const q = i - 1 // queue position in the rack
+      const stackPos = [PICK[0] - 0.16 * q, PICK[1] - 0.05 * q, PICK[2] - 0.24 * q]
+
+      if (p < gripP) {
+        // waiting in rack; slides/rises to pick position as its turn nears
+        const rise = smooth((p - (w0 - 0.055)) / 0.175)
+        card.position.set(
+          THREE.MathUtils.lerp(stackPos[0], PICK[0], rise),
+          THREE.MathUtils.lerp(stackPos[1], PICK[1], rise) + Math.sin(rise * Math.PI) * 0.05,
+          THREE.MathUtils.lerp(stackPos[2], PICK[2], rise),
+        )
+        card.rotation.y = RACK.rotY + 0.06 * q * (1 - rise)
+        card.rotation.z = 0
+        card.scale.setScalar(THREE.MathUtils.lerp(0.92, 0.97, rise))
+      } else if (p < releaseP) {
+        // gripped: locked to gripper tip, pendulum sway, faces viewer
+        card.position.copy(heldPos)
+        const carry = smooth((p - (w0 + SUB.lift * len)) / ((SUB.place - SUB.lift) * len))
+        card.rotation.y = THREE.MathUtils.lerp(RACK.rotY, slot.rotY, carry)
+        card.rotation.z = Math.sin(t * 1.3 + i) * 0.03
+        card.scale.setScalar(THREE.MathUtils.lerp(0.97, 1, carry))
+      } else if (p < w1) {
+        settleToSlot(smooth((p - releaseP) / (w1 - releaseP)))
+        card.rotation.z = 0
+      } else restInSlot()
     })
   })
 
@@ -762,6 +912,7 @@ export default function RobotArm({ progress, reduced }) {
       <DynamicPiston aRef={pistonAnchors[2]} bRef={pistonAnchors[3]} rootRef={root} barrelR={0.07} />
       <DynamicPiston aRef={pistonAnchors[4]} bRef={pistonAnchors[5]} rootRef={root} barrelR={0.052} />
 
+      <CardRack />
       {projects.map((project, i) => (
         <Card3D key={project.name} project={project} innerRef={cards[i]} />
       ))}
