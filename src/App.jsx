@@ -117,7 +117,7 @@ export default function App() {
 
       <header className="fixed inset-x-0 top-0 z-40">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4">
-          <a href="#top" className="text-xl font-black tracking-tight">JR<span className="text-accent-cyan">.</span></a>
+          <a href="#top" className="text-xl font-black tracking-tight">JR</a>
           <nav className="glass hidden gap-1 rounded-full px-2 py-1.5 md:flex">
             {NAV.map(l => <a key={l.href} href={l.href} className="rounded-full px-4 py-1.5 text-sm font-medium hover:bg-slate-900/5 dark:hover:bg-white/10">{l.label}</a>)}
           </nav>
