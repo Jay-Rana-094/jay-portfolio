@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useRef, useState } from 'react'
 import { Canvas } from '@react-three/fiber'
-import { ContactShadows, Environment, Grid } from '@react-three/drei'
+import { ContactShadows, Environment, Grid, Sparkles } from '@react-three/drei'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -67,13 +67,18 @@ export default function App() {
       {/* HERO + ASSEMBLY (arm canvas pinned behind hero→projects) */}
       <div ref={assembleRef} id="top" className="relative">
         <div className="pointer-events-none sticky top-0 h-screen">
-          <Canvas camera={{ position: [0, 1.2, isMobile ? 9.5 : 7.2], fov: 45 }} dpr={isMobile ? [1, 1.5] : [1, 2]} shadows={!isMobile}>
-            <ambientLight intensity={0.5} />
-            <directionalLight position={[5, 8, 5]} intensity={1.6} castShadow={!isMobile} />
-            <pointLight position={[-6, 3, 2]} color="#22d3ee" intensity={18} />
-            <pointLight position={[6, 2, -2]} color="#8b5cf6" intensity={14} />
+          <div aria-hidden className="absolute inset-0 z-10 bg-gradient-to-r from-[#050816]/75 via-transparent to-transparent" />
+          <Canvas camera={{ position: [0, 1.1, isMobile ? 10.5 : 7.6], fov: 45 }} dpr={isMobile ? [1, 1.5] : [1, 2]} shadows={!isMobile}>
+            <fog attach="fog" args={['#050816', 9, 18]} />
+            <ambientLight intensity={0.45} />
+            <directionalLight position={[5, 8, 5]} intensity={1.9} castShadow={!isMobile} shadow-mapSize={[1024, 1024]} />
+            <pointLight position={[-6, 3, 2]} color="#22d3ee" intensity={26} />
+            <pointLight position={[6, 2, -2]} color="#8b5cf6" intensity={22} />
+            <pointLight position={[2, -1, 4]} color="#f97316" intensity={6} />
+            <Sparkles count={isMobile ? 60 : 140} scale={[11, 6, 5]} position={[0, 1, -1.5]} size={2.2} speed={0.35} color="#7dd3fc" opacity={0.7} />
+            <Sparkles count={isMobile ? 30 : 70} scale={[10, 5, 4]} position={[1, 0.5, -2]} size={3.2} speed={0.2} color="#c4b5fd" opacity={0.55} />
             <Suspense fallback={null}>
-              <group position={[isMobile ? 0 : 1.6, isMobile ? -0.6 : -0.2, 0]} scale={isMobile ? 0.72 : 1}>
+              <group position={[isMobile ? 0 : 1.95, isMobile ? -0.9 : -0.25, 0]} scale={isMobile ? 0.66 : 0.96}>
                 <RobotArm progress={progress} reduced={reduced} />
               </group>
               {!isMobile && <Environment preset="city" />}
@@ -84,7 +89,7 @@ export default function App() {
         </div>
 
         <section className="relative z-10 mx-auto -mt-[100vh] flex min-h-screen max-w-6xl flex-col justify-center px-5 pt-24">
-          <motion.div initial={reduced ? false : { opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7 }} className="max-w-xl">
+          <motion.div initial={reduced ? false : { opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7 }} className="max-w-lg">
             <p className="mb-3 font-semibold text-accent-cyan">Hi, I'm</p>
             <h1 className="text-6xl font-black leading-none tracking-tight sm:text-7xl">Jay Rana</h1>
             <p className="mt-5 text-xl leading-relaxed opacity-85">
@@ -106,7 +111,7 @@ export default function App() {
         </section>
 
         <section id="about" className="relative z-10 mx-auto max-w-6xl px-5 py-28">
-          <div className="glass max-w-2xl rounded-3xl p-8">
+          <div className="glass max-w-xl rounded-3xl p-8">
             <h2 className="text-3xl font-black">About</h2>
             <p className="mt-4 leading-relaxed opacity-85">
               Final-year B.Tech CSE student at Sigma University, Vadodara. I build full-stack products with
