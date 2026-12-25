@@ -1,7 +1,7 @@
 // Iron Man suit-style servo/hydraulic sound for the robot arm — synthesized,
 // no audio files. Character (per Jay's reference, "sounds of Hydraulics /
 // Ironman suit"): electric servo whir whose pitch bends up/down as joints
-// accelerate/decelerate, mechanical ratchet/gear clicks, pneumatic hiss
+// accelerate/decelerate, pneumatic hiss
 // releases, metallic clunks on grip and direction reversals.
 // Autoplay-safe: AudioContext is created/resumed only on a user gesture.
 // Respects prefers-reduced-motion (caller passes reduced -> never starts).
@@ -13,7 +13,6 @@ let reducedMotion = false
 let listenersArmed = false
 let lastClunkAt = 0
 let lastUpdateAt = 0
-let clickPhase = 0
 let prevVel = 0 // normalized 0..1
 let peakVel = 0
 let dippedAt = 0 // when velocity last fell near zero after moving (reversal watch)
@@ -27,7 +26,7 @@ function buildGraph() {
   comp.ratio.value = 6
   master.connect(comp).connect(ctx.destination)
 
-  // shared looping white-noise buffer (hiss bed, ticks, bursts)
+  // shared looping white-noise buffer (hiss bed, bursts)
   const len = ctx.sampleRate * 2
   const buffer = ctx.createBuffer(1, len, ctx.sampleRate)
   const data = buffer.getChannelData(0)
@@ -48,7 +47,7 @@ function buildGraph() {
 
   // --- servo whir: sawtooth + detuned saw + octave square, bandpassed ---
   // Pitch glides with velocity (portamento) so accel/decel bends it like a
-  // suit servo spinning up/down. Tremolo LFO adds gear-teeth chatter.
+  // suit servo spinning up/down. Smooth continuous whir, no rhythmic pulsing.
   const servoFilter = ctx.createBiquadFilter()
   servoFilter.type = 'bandpass'
   servoFilter.frequency.value = 700
@@ -58,9 +57,7 @@ function buildGraph() {
   servoTone.frequency.value = 3200
   const servoGain = ctx.createGain()
   servoGain.gain.value = 0
-  const tremolo = ctx.createGain()
-  tremolo.gain.value = 1
-  servoFilter.connect(servoTone).connect(tremolo).connect(servoGain).connect(master)
+  servoFilter.connect(servoTone).connect(servoGain).connect(master)
 
   const mkOsc = (type, freq, detune, level) => {
     const osc = ctx.createOscillator()
@@ -78,17 +75,9 @@ function buildGraph() {
   const osc3 = mkOsc('square', 600, -4, 0.14) // octave harmonic sheen
   const sub = mkOsc('triangle', 75, 0, 0.3) // low mechanical body
 
-  const lfo = ctx.createOscillator()
-  lfo.type = 'sine'
-  lfo.frequency.value = 12
-  const lfoGain = ctx.createGain()
-  lfoGain.gain.value = 0
-  lfo.connect(lfoGain).connect(tremolo.gain)
-  lfo.start()
-
   nodes = {
     master, buffer, noiseFilter, noiseGain,
-    servoFilter, servoGain, osc, osc2, osc3, sub, lfo, lfoGain,
+    servoFilter, servoGain, osc, osc2, osc3, sub,
   }
 }
 
@@ -96,24 +85,6 @@ function ensureContext() {
   if (!enabled || reducedMotion || typeof window === 'undefined') return
   if (!ctx) buildGraph()
   if (ctx.state === 'suspended') ctx.resume()
-}
-
-// short ratchet/gear tick
-function tick(v) {
-  const t = ctx.currentTime
-  const src = ctx.createBufferSource()
-  src.buffer = nodes.buffer
-  src.playbackRate.value = 1.6 + Math.random() * 0.5
-  const filter = ctx.createBiquadFilter()
-  filter.type = 'bandpass'
-  filter.frequency.value = 1900 + Math.random() * 1400
-  filter.Q.value = 6
-  const gain = ctx.createGain()
-  gain.gain.setValueAtTime(0.05 + v * 0.09, t)
-  gain.gain.exponentialRampToValueAtTime(0.001, t + 0.018)
-  src.connect(filter).connect(gain).connect(nodes.master)
-  src.start(t, Math.random())
-  src.stop(t + 0.03)
 }
 
 // pneumatic release puff (grip open, direction reversal)
@@ -186,7 +157,6 @@ export const armSound = {
       const t = ctx.currentTime
       nodes.noiseGain.gain.setTargetAtTime(0, t, 0.05)
       nodes.servoGain.gain.setTargetAtTime(0, t, 0.05)
-      nodes.lfoGain.gain.setTargetAtTime(0, t, 0.05)
     }
     if (reduced || listenersArmed || typeof window === 'undefined') return
     listenersArmed = true
@@ -217,23 +187,9 @@ export const armSound = {
     // audible from slight movement, saturates; silent at rest
     const servoLevel = v < 0.015 ? 0 : 0.02 + Math.pow(v, 0.7) * 0.11
     nodes.servoGain.gain.setTargetAtTime(servoLevel, t, 0.06)
-    // gear-teeth tremolo: rate + depth grow with speed
-    nodes.lfo.frequency.setTargetAtTime(9 + v * 26, t, 0.08)
-    nodes.lfoGain.gain.setTargetAtTime(v * 0.32, t, 0.08)
     // hiss bed stays low underneath
     nodes.noiseGain.gain.setTargetAtTime(v * v * 0.035, t, 0.09)
     nodes.noiseFilter.frequency.setTargetAtTime(700 + v * 800, t, 0.09)
-
-    // ratchet clicks: tick rate proportional to joint speed
-    if (v > 0.04) {
-      clickPhase += v * dt * 22
-      while (clickPhase >= 1) {
-        clickPhase -= 1
-        tick(v)
-      }
-    } else {
-      clickPhase = 0
-    }
 
     // direction reversal: was moving, velocity dipped to ~0, moving again
     // quickly -> pneumatic puff + soft metallic clunk, like a suit joint
