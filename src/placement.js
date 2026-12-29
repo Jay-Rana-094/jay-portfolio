@@ -8,7 +8,7 @@
 // DOM landing window starts as the arm lowers the card into its DOM
 // slot (direct placement, lg+) and completes exactly when placed;
 // content fades in after release as the 3D card fades out.
-const WINDOWS = [null, [0.19, 0.375], [0.375, 0.56], [0.56, 0.745], [0.745, 0.93]]
+export const WINDOWS = [null, [0.19, 0.375], [0.375, 0.56], [0.56, 0.745], [0.745, 0.93]]
 
 export const PLACEMENT = WINDOWS.map((w, i) => {
   if (i === 0) return { start: 0.1, release: 0.145, placed: 0.19 }

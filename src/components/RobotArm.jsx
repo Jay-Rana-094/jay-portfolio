@@ -1,8 +1,9 @@
-import { useMemo, useRef } from 'react'
+import { memo, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { RoundedBox } from '@react-three/drei'
 import * as THREE from 'three'
 import { projects } from '../data'
+import { WINDOWS, smoothstep } from '../placement'
 import { armSound } from './armSound'
 
 // Detailed procedural robot arm (no GLTF) matching the approved visual:
@@ -11,14 +12,6 @@ import { armSound } from './armSound'
 // glassmorphism project cards (canvas textures) floating around it.
 // `progress` (0..1) is a ref driven by GSAP ScrollTrigger in App.
 
-const ICONS = { 'InterviewAce AI': '🎤', AURA: '🎙', Nexture: '🛍', SentinelAI: '🛡', AirSketch: '✋' }
-const CATEGORIES = {
-  'InterviewAce AI': 'AI • MEMORY',
-  AURA: 'VOICE AI',
-  Nexture: 'E-COMMERCE',
-  SentinelAI: 'AI SECURITY',
-  AirSketch: 'COMPUTER VISION',
-}
 // Positions echo the visual: InterviewAce top-right by the gripper, AURA left,
 // Nexture right; SentinelAI/AirSketch fill the remaining space on scroll.
 const CARD_POSES = [
@@ -145,7 +138,7 @@ function makeCardTexture(project) {
   roundRect(ctx, 44, 40, 88, 88, 24); ctx.fillStyle = ig; ctx.fill()
   ctx.font = '46px system-ui, sans-serif'
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
-  ctx.fillText(ICONS[project.name] || '◆', 88, 88)
+  ctx.fillText(project.icon || '◆', 88, 88)
 
   // arrow
   ctx.strokeStyle = 'rgba(226,232,240,0.9)'; ctx.lineWidth = 5; ctx.lineCap = 'round'
@@ -161,7 +154,7 @@ function makeCardTexture(project) {
   ctx.fillText(project.name, 44, 192)
   ctx.fillStyle = color
   ctx.font = '700 27px system-ui, sans-serif'
-  ctx.fillText(CATEGORIES[project.name] || project.tag.toUpperCase(), 46, 238)
+  ctx.fillText(project.category || project.tag.toUpperCase(), 46, 238)
   ctx.fillStyle = 'rgba(203,213,225,0.92)'
   ctx.font = '400 30px system-ui, sans-serif'
   ctx.fillText(project.tag, 46, 282)
@@ -342,6 +335,10 @@ function Segment({ length, rTop, rBottom, label, sub }) {
   )
 }
 
+const CABLE_UPPER = [[-0.3, -0.05, -0.16], [-0.52, 0.55, -0.26], [-0.44, 1.15, -0.24], [-0.2, 1.45, -0.14]]
+const CABLE_UPPER_BLUE = [[-0.26, -0.02, 0.18], [-0.46, 0.6, 0.26], [-0.34, 1.2, 0.2]]
+const CABLE_FOREARM = [[-0.26, 0, -0.14], [-0.44, 0.5, -0.22], [-0.32, 1.0, -0.18], [-0.14, 1.2, -0.1]]
+
 function Cable({ points, radius = 0.035, color = '#0b0f1a', corrugated = true }) {
   const { geo, rings, ends } = useMemo(() => {
     const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)))
@@ -478,8 +475,8 @@ function Finger({ angle, gripRef }) {
 
 function OrbitRing({ radius, tilt, color, speed, reduced, count = 72 }) {
   const ref = useRef()
-  useFrame((state) => {
-    if (ref.current && !reduced) ref.current.rotation.z = state.clock.elapsedTime * speed
+  useFrame((_, delta) => {
+    if (ref.current && !reduced) ref.current.rotation.z += Math.min(delta, 0.1) * speed
   })
   const dots = useMemo(
     () => Array.from({ length: count }, (_, i) => {
@@ -576,9 +573,8 @@ const SLOT_TIP = [
   { hover: [-3.319, -0.241, -1.905, -0.254], place: [-3.319, -0.590, -2.079,  0.269] }, // SentinelAI
   { hover: [1.396,  0.242, -0.481, -1.411], place: [1.396,  0.311, -0.652, -1.459] }, // AirSketch
 ]
-// assembly windows per rack card (cards 1..4); IA places 0..0.19, present 0.93..1
-// (progress = Projects-section scroll only; see App.jsx)
-const WINDOWS = [null, [0.19, 0.375], [0.375, 0.56], [0.56, 0.745], [0.745, 0.93]]
+// assembly windows per rack card: WINDOWS from ../placement (shared with
+// the DOM cards); IA places 0..0.19, present 0.93..1
 // sub-steps inside a window: turn, descend, close, lift, swing, place, release, retract
 const SUB = { hover: 0.2, pick: 0.34, close: 0.42, lift: 0.55, slotHover: 0.78, place: 0.88, release: 0.94 }
 const GRIP_AT = 0.4   // card becomes held (grip mostly closed)
@@ -611,14 +607,12 @@ function buildKeyframes() {
 const POSES = buildKeyframes()
 const HOLD_DROP = 0.58 // held card center hangs this far below gripper tip
 
-const smooth = (x) => { x = THREE.MathUtils.clamp(x, 0, 1); return x * x * (3 - 2 * x) }
-const clamp01 = (x) => THREE.MathUtils.clamp(x, 0, 1)
 
 function poseAt(p) {
   let i = 0
   while (i < POSES.length - 2 && p > POSES[i + 1].p) i++
   const a = POSES[i], b = POSES[i + 1]
-  const k = smooth((p - a.p) / Math.max(b.p - a.p, 1e-6))
+  const k = smoothstep((p - a.p) / Math.max(b.p - a.p, 1e-6))
   const mix = (key) => a[key] + (b[key] - a[key]) * k
   return { base: mix('base'), sh: mix('sh'), el: mix('el'), wr: mix('wr'), grip: mix('grip') }
 }
@@ -657,17 +651,17 @@ function solveIK(T, baseX, shoulderY, s) {
 // Which card is being placed at progress p, IK blend b (0=keyframed
 // carry, 1=IK at slot) and approach offset factor a (1=hover, 0=slot).
 function directPhase(p) {
-  if (p < 0.19) return { i: 0, b: smooth((p - 0.02) / 0.08), a: 1 - smooth((p - 0.1) / 0.03) + smooth((p - 0.16) / 0.03) }
+  if (p < 0.19) return { i: 0, b: smoothstep((p - 0.02) / 0.08), a: 1 - smoothstep((p - 0.1) / 0.03) + smoothstep((p - 0.16) / 0.03) }
   for (let i = 1; i <= 4; i++) {
     const [w0, w1] = WINDOWS[i], len = w1 - w0
     const lift = w0 + SUB.lift * len, hover = w0 + SUB.slotHover * len
     const place = w0 + SUB.place * len, release = w0 + SUB.release * len
     if (p < w1) {
-      if (p < lift) return { i: i - 1, b: 1 - smooth((p - w0) / (SUB.hover * len)), a: 1, returning: true }
-      return { i, b: smooth((p - lift) / (hover - lift)), a: 1 - smooth((p - hover) / (place - hover)) + smooth((p - release) / (w1 - release)) }
+      if (p < lift) return { i: i - 1, b: 1 - smoothstep((p - w0) / (SUB.hover * len)), a: 1, returning: true }
+      return { i, b: smoothstep((p - lift) / (hover - lift)), a: 1 - smoothstep((p - hover) / (place - hover)) + smoothstep((p - release) / (w1 - release)) }
     }
   }
-  return { i: 4, b: 1 - smooth((p - 0.93) / 0.05), a: 1, returning: true }
+  return { i: 4, b: 1 - smoothstep((p - 0.93) / 0.05), a: 1, returning: true }
 }
 
 /* Queue rack at the front-right foreground beside the arm base: dark
@@ -734,7 +728,7 @@ function CardRack() {
   )
 }
 
-export default function RobotArm({ progress, reduced, slotScreen, direct, rigState }) {
+function RobotArm({ progress, reduced, slotScreen, direct, rigState }) {
   const root = useRef(), base = useRef(), shoulder = useRef(), elbow = useRef(), wrist = useRef(), tip = useRef()
   const fingers = [useRef(), useRef(), useRef()]
   const pistonAnchors = [useRef(), useRef(), useRef(), useRef(), useRef(), useRef()]
@@ -747,27 +741,46 @@ export default function RobotArm({ progress, reduced, slotScreen, direct, rigSta
   const prevGrip = useRef(0)
   const prevSlide = useRef(0)
   const domEls = useRef(null)
+  const rectCache = useRef(null)
+  const fadeCache = useRef([null, null, null, null, null])
+  const timeRef = useRef(0)
   const slotWorld = useRef([])
   const unprojV = useMemo(() => new THREE.Vector3(), [])
   const heldV = useMemo(() => new THREE.Vector3(), [])
 
   useFrame((state, delta) => {
     const p = reduced ? 1 : progress.current
-    const t = reduced ? 0 : state.clock.elapsedTime
+    if (!reduced) timeRef.current += Math.min(delta, 0.1)
+    const t = reduced ? 0 : timeRef.current
     let pose = poseAt(p)
 
     /* Direct placement: measure DOM slots, slide base, IK to slot. */
     const useDirect = direct && !reduced && rigState?.current
     let phase = null, slideLocal = 0
     if (useDirect) {
-      if (!domEls.current || domEls.current.length !== 5)
+      if (!domEls.current || domEls.current.length !== 5
+        || [...domEls.current].some((el) => !el.isConnected)) {
         domEls.current = document.querySelectorAll('[data-project-card]')
+        rectCache.current = null
+      }
       const { x: rigX, y: rigY, scale: s } = rigState.current
       const shoulderY = rigY - 0.77 * s
       const cam = state.camera
       const pxPerUnit = state.size.height / (2 * (cam.position.z - PLANE_Z) * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)))
-      domEls.current.forEach((el, i) => {
-        const rect = el.getBoundingClientRect()
+      const firstRect = domEls.current[0]?.getBoundingClientRect()
+      if (!rectCache.current || rectCache.current.w !== state.size.width
+        || rectCache.current.h !== state.size.height || !firstRect
+        || Math.abs(firstRect.top - rectCache.current.rects[0].top) > 2
+        || Math.abs(firstRect.left - rectCache.current.rects[0].left) > 2) {
+        rectCache.current = {
+          w: state.size.width, h: state.size.height,
+          rects: [...domEls.current].map((el) => {
+            const r = el.getBoundingClientRect()
+            return { left: r.left, top: r.top, width: r.width, height: r.height }
+          }),
+        }
+      }
+      rectCache.current.rects.forEach((rect, i) => {
         unprojV.set(
           ((rect.left + rect.width / 2) / state.size.width) * 2 - 1,
           -((rect.top + rect.height / 2) / state.size.height) * 2 + 1,
@@ -805,7 +818,7 @@ export default function RobotArm({ progress, reduced, slotScreen, direct, rigSta
       for (let j = 0; j < stops.length - 1; j++) {
         if (p <= stops[j + 1][0] || j === stops.length - 2) {
           const [p0, v0] = stops[j], [p1, v1] = stops[j + 1]
-          slideWorld = v0 + (v1 - v0) * smooth((p - p0) / Math.max(p1 - p0, 1e-6))
+          slideWorld = v0 + (v1 - v0) * smoothstep((p - p0) / Math.max(p1 - p0, 1e-6))
           break
         }
       }
@@ -931,9 +944,11 @@ export default function RobotArm({ progress, reduced, slotScreen, direct, rigSta
       // isn't shown twice; scroll-up reverses (fades back before pick-up)
       const applyFade = () => {
         const placed = i === 0 ? 0.19 : WINDOWS[i][1]
-        const fade = smooth((p - placed) / 0.035)
+        const fade = smoothstep((p - placed) / 0.035)
         card.visible = fade < 1
         if (fade > 0) card.scale.multiplyScalar(1 - 0.18 * fade)
+        if (fadeCache.current[i] === fade) return
+        fadeCache.current[i] = fade
         card.traverse((o) => {
           if (!o.isMesh || !o.material) return
           const m = o.material
@@ -969,7 +984,7 @@ export default function RobotArm({ progress, reduced, slotScreen, direct, rigSta
           if (dScale) card.scale.set(THREE.MathUtils.lerp(1, dScale.x, dActive), THREE.MathUtils.lerp(1, dScale.y, dActive), 1)
           else card.scale.setScalar(1)
         } else if (p < 0.19) {
-          settleToSlot(smooth((p - 0.145) / 0.045))
+          settleToSlot(smoothstep((p - 0.145) / 0.045))
           card.rotation.z = 0
         } else restInSlot()
         applyFade(); publishScreen()
@@ -986,7 +1001,7 @@ export default function RobotArm({ progress, reduced, slotScreen, direct, rigSta
 
       if (p < gripP) {
         // waiting in rack; slides/rises to pick position as its turn nears
-        const rise = smooth((p - (w0 - 0.055)) / 0.175)
+        const rise = smoothstep((p - (w0 - 0.055)) / 0.175)
         card.position.set(
           THREE.MathUtils.lerp(stackPos[0], PICK[0], rise),
           THREE.MathUtils.lerp(stackPos[1], PICK[1], rise) + Math.sin(rise * Math.PI) * 0.05,
@@ -999,14 +1014,14 @@ export default function RobotArm({ progress, reduced, slotScreen, direct, rigSta
         // gripped: locked to gripper tip, pendulum sway, faces viewer;
         // direct mode grows/aligns to the DOM slot as IK takes over
         card.position.copy(heldCentre())
-        const carry = smooth((p - (w0 + SUB.lift * len)) / ((SUB.place - SUB.lift) * len))
+        const carry = smoothstep((p - (w0 + SUB.lift * len)) / ((SUB.place - SUB.lift) * len))
         card.rotation.y = THREE.MathUtils.lerp(THREE.MathUtils.lerp(RACK.rotY, slot.rotY, carry), 0, dActive)
         card.rotation.z = Math.sin(t * 1.3 + i) * 0.03 * (1 - dActive)
         const cs = THREE.MathUtils.lerp(0.78, 1, carry) // grows from rack size to full as it carries
         if (dScale) card.scale.set(THREE.MathUtils.lerp(cs, dScale.x, dActive), THREE.MathUtils.lerp(cs, dScale.y, dActive), 1)
         else card.scale.setScalar(cs)
       } else if (p < w1) {
-        settleToSlot(smooth((p - releaseP) / (w1 - releaseP)))
+        settleToSlot(smoothstep((p - releaseP) / (w1 - releaseP)))
         card.rotation.z = 0
       } else restInSlot()
 
@@ -1073,15 +1088,15 @@ export default function RobotArm({ progress, reduced, slotScreen, direct, rigSta
           <Segment length={1.45} rTop={0.25} rBottom={0.34} label="JR-01" sub="UPPER ARM" />
           <group ref={pistonAnchors[1]} position={[-0.34, 0.72, -0.3]} />
           <group ref={pistonAnchors[2]} position={[-0.38, 0.35, 0.3]} />
-          <Cable points={[[-0.3, -0.05, -0.16], [-0.52, 0.55, -0.26], [-0.44, 1.15, -0.24], [-0.2, 1.45, -0.14]]} radius={0.048} />
-          <Cable points={[[-0.26, -0.02, 0.18], [-0.46, 0.6, 0.26], [-0.34, 1.2, 0.2]]} radius={0.026} color="#0061ff" />
+          <Cable points={CABLE_UPPER} radius={0.048} />
+          <Cable points={CABLE_UPPER_BLUE} radius={0.026} color="#0061ff" />
 
           <group ref={elbow} position={[0, 1.45, 0]}>
             <JointDisc radius={0.33} width={0.56} />
             <Segment length={1.2} rTop={0.2} rBottom={0.28} label="JR-01" sub="FOREARM" />
             <group ref={pistonAnchors[3]} position={[-0.3, 0.62, 0.3]} />
             <group ref={pistonAnchors[4]} position={[-0.26, 0.3, -0.26]} />
-            <Cable points={[[-0.26, 0, -0.14], [-0.44, 0.5, -0.22], [-0.32, 1.0, -0.18], [-0.14, 1.2, -0.1]]} radius={0.04} />
+            <Cable points={CABLE_FOREARM} radius={0.04} />
 
             <group ref={wrist} position={[0, 1.2, 0]}>
               <JointDisc radius={0.23} width={0.44} />
@@ -1130,3 +1145,5 @@ export default function RobotArm({ progress, reduced, slotScreen, direct, rigSta
     </group>
   )
 }
+
+export default memo(RobotArm)

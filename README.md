@@ -1,7 +1,9 @@
 # Jay Rana — 3D Portfolio
 
-Robot-arm portfolio: a procedural white/orange industrial robot arm (React Three Fiber
-primitives, no GLTF) assembles glass project cards as you scroll (GSAP ScrollTrigger scrub).
+Robot-arm portfolio: a procedural white/graphite robot arm with Digital Sky blue accents
+(React Three Fiber primitives, no GLTF) picks glass project cards from a queue rack and
+places them into the DOM grid as you scroll (GSAP ScrollTrigger scrub). Clicking a landed
+card opens its detail overlay (#project/<slug>). Live: https://jay-portfolio.amplify.app
 
 ## Run locally
 ```bash
@@ -18,9 +20,11 @@ Framer Motion · Tailwind CSS
 
 ## Micro-transitions included
 Magnetic hero buttons · tab pill glide (skills) · skeleton handoff (project cards) ·
-button-to-progress (contact submit, opens mailto) · origin-aware mobile menu ·
+button-to-progress (contact submit via Web3Forms) · origin-aware mobile menu ·
 velocity tilt (cards) · toggle squash (dark/light).
 
-## TODO
-- [ ] Deploy (AWS Amplify Gen 3 $0 Basic was the candidate) — not deployed yet.
-- [ ] Optional: project screenshots on cards; code-split Three.js chunk (~480 kB gzip).
+## Notes
+- Deployed on AWS Amplify (auto-deploys on push to main).
+- Three.js scene is lazy-loaded; hero paints before the 3D chunk.
+- Choreography is hard-coded for exactly five projects (see src/data.js assert).
+- `npm test` — placement/choreography math tests.

@@ -1,49 +1,21 @@
-import { Suspense, useEffect, useRef, useState } from 'react'
-import { Canvas, useFrame } from '@react-three/fiber'
-import { ContactShadows, Environment, Grid, Sparkles } from '@react-three/drei'
+import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { motion, AnimatePresence } from 'framer-motion'
-import RobotArm from './components/RobotArm'
 import { armSound } from './components/armSound'
 import ProjectCard from './components/ProjectCard'
 import ProjectDetail from './components/ProjectDetail'
 import ErrorBoundary from './components/ErrorBoundary'
-import { MagneticButton, SquashToggle, TabPill, ProgressButton, OriginMenu } from './components/Micro'
+import { MagneticButton, SquashToggle, TabPill, ContactForm, OriginMenu } from './components/Micro'
 import { AvailabilityPill, StatsBar, SocialRow, ScrollIndicator } from './components/HeroBits'
 import { projects, skills } from './data'
+import { useMediaQuery } from './hooks'
+import { smoothstep } from './placement'
+
+// Three.js scene in its own chunk: hero DOM paints first, arm streams in
+const ArmScene = lazy(() => import('./components/ArmScene'))
 
 gsap.registerPlugin(ScrollTrigger)
-
-// Arm rig: hero pose (arm right-of-center, holding InterviewAce) shifts
-// further right + slightly smaller once the Projects assembly starts
-// (progress > 0 only happens inside the pinned Projects section), so the
-// arm + rack stay visible beside the left-hand DOM grid. Reverses on
-// scroll-up because it is a pure function of progress.
-function ArmRig({ progress, reduced, isMobile, direct, rigState, children }) {
-  const ref = useRef()
-  useFrame(() => {
-    const g = ref.current
-    if (!g) return
-    const p = reduced ? 0 : progress.current
-    const k = Math.min(1, Math.max(0, p / (direct ? 0.08 : 0.06)))
-    const e = k * k * (3 - 2 * k)
-    if (isMobile) {
-      g.position.set(0, -0.9 - 0.15 * e, 0)
-      g.scale.setScalar(0.66 - 0.06 * e)
-    } else if (direct) {
-      // grow + rise for the pinned stage so DOM slots are in IK reach;
-      // RobotArm slides the root (robot drives) per slot from here
-      g.position.set(1.95 + 0.35 * e, -0.25 + 0.8 * e, 0)
-      g.scale.setScalar(0.96 + 0.29 * e)
-    } else {
-      g.position.set(1.95 + 0.5 * e, -0.25 - 0.05 * e, 0)
-      g.scale.setScalar(0.96 - 0.06 * e)
-    }
-    if (rigState) rigState.current = { x: g.position.x, y: g.position.y, scale: g.scale.x }
-  })
-  return <group ref={ref}>{children}</group>
-}
 
 const NAV = [
   { label: 'About', href: '#about' },
@@ -53,23 +25,25 @@ const NAV = [
 ]
 
 export default function App() {
-  const [dark, setDark] = useState(true)
+  const [dark, setDark] = useState(() => {
+    try {
+      const stored = localStorage.getItem('theme')
+      if (stored) return stored === 'dark'
+    } catch { /* private mode etc. — fall through to OS preference */ }
+    return typeof window === 'undefined'
+      || !window.matchMedia('(prefers-color-scheme: light)').matches
+  })
   const [soundOn, setSoundOn] = useState(true)
   const [menuOpen, setMenuOpen] = useState(false)
   const [skillTab, setSkillTab] = useState('Frontend')
-  const [reduced] = useState(() => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
-  const [isMobile] = useState(() => typeof window !== 'undefined' && window.innerWidth < 768)
+  const reduced = useMediaQuery('(prefers-reduced-motion: reduce)')
+  const isMobile = useMediaQuery('(max-width: 767px)')
   const progress = useRef(reduced ? 1 : 0)
   const slotScreen = useRef([]) // 3D card screen positions, written by RobotArm
   const rigState = useRef({ x: 1.95, y: -0.25, scale: 0.96 })
   const overlayRef = useRef(null)
   // direct arm-to-DOM-slot placement only on the lg+ pinned stage
-  const [direct, setDirect] = useState(() => typeof window !== 'undefined' && window.innerWidth >= 1024)
-  useEffect(() => {
-    const onResize = () => setDirect(window.innerWidth >= 1024)
-    window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
-  }, [])
+  const direct = useMediaQuery('(min-width: 1024px)')
   // hero readability gradient fades out once assembly starts, so the arm
   // placing cards behind the grid isn't dimmed on the left
   useEffect(() => {
@@ -79,15 +53,25 @@ export default function App() {
       raf = requestAnimationFrame(tick)
       const el = overlayRef.current
       if (el) {
-        const k = Math.min(1, Math.max(0, progress.current / 0.04))
-        el.style.opacity = String(1 - k * k * (3 - 2 * k))
+        el.style.opacity = String(1 - smoothstep(progress.current / 0.04))
       }
     }
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
   }, [direct, reduced])
-  const assembleRef = useRef(null)
+  const stageRef = useRef(null)
   const projectsRef = useRef(null)
+  const [stageActive, setStageActive] = useState(true)
+  useEffect(() => {
+    const el = stageRef.current
+    if (!el || typeof IntersectionObserver === 'undefined') return
+    const io = new IntersectionObserver(
+      ([entry]) => setStageActive(entry.isIntersecting),
+      { rootMargin: '200px' },
+    )
+    io.observe(el)
+    return () => io.disconnect()
+  }, [])
 
   // Project detail overlay, hash-routed (#project/<slug>) so links are
   // shareable and browser-back closes it. Page state underneath (scroll,
@@ -131,7 +115,10 @@ export default function App() {
   }
   const openIndex = projects.findIndex(p => p.slug === openSlug)
 
-  useEffect(() => { document.documentElement.classList.toggle('dark', dark) }, [dark])
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', dark)
+    try { localStorage.setItem('theme', dark ? 'dark' : 'light') } catch { /* ignore */ }
+  }, [dark])
   useEffect(() => { armSound.configure({ enabled: soundOn, reduced }) }, [soundOn, reduced])
 
   useEffect(() => {
@@ -189,36 +176,14 @@ export default function App() {
       </header>
 
       {/* HERO + ASSEMBLY (arm canvas pinned behind hero→projects) */}
-      <div ref={assembleRef} id="top" className="relative">
+      <div ref={stageRef} id="top" className="relative">
         <div className="pointer-events-none sticky top-0 h-screen">
           <div ref={overlayRef} aria-hidden className={`absolute inset-0 z-10 ${dark ? 'bg-gradient-to-r from-[#060a13]/80 via-transparent to-transparent' : 'bg-gradient-to-r from-[#f2f6fc]/85 via-[#f2f6fc]/25 to-transparent'} transition-colors duration-500`} />
           <ErrorBoundary fallback={<div aria-hidden className="h-full w-full" style={{ background: 'radial-gradient(40rem 28rem at 72% 45%, rgba(0,97,255,.28), transparent 65%), radial-gradient(34rem 24rem at 88% 70%, rgba(118,75,162,.24), transparent 65%)' }} />}>
-          <Canvas camera={{ position: [0, 1.1, isMobile ? 10.5 : 7.6], fov: 45 }} dpr={isMobile ? [1, 1.5] : [1, 2]} shadows={!isMobile}>
-            <fog attach="fog" args={[dark ? '#060a13' : '#e8f0f9', 9, 18]} />
-            <ambientLight intensity={dark ? 0.45 : 0.95} />
-            <directionalLight position={[5, 8, 5]} intensity={dark ? 1.9 : 2.5} castShadow={!isMobile} shadow-mapSize={[1024, 1024]} />
-            <pointLight position={[-6, 3, 2]} color="#4facfe" intensity={dark ? 22 : 10} />
-            <pointLight position={[6, 2, -2]} color="#667eea" intensity={dark ? 18 : 9} />
-            <pointLight position={[2, -1, 4]} color="#60efff" intensity={dark ? 5 : 3} />
-            <Sparkles count={isMobile ? 60 : 140} scale={[11, 6, 5]} position={[0, 1, -1.5]} size={2.2} speed={0.35} color={dark ? '#9bf8f4' : '#0061cc'} opacity={dark ? 0.7 : 0.55} />
-            <Sparkles count={isMobile ? 30 : 70} scale={[10, 5, 4]} position={[1, 0.5, -2]} size={3.2} speed={0.2} color={dark ? '#93a5f5' : '#667eea'} opacity={dark ? 0.55 : 0.45} />
-            <Suspense fallback={null}>
-              <ArmRig progress={progress} reduced={reduced} isMobile={isMobile} direct={direct} rigState={rigState}>
-                <RobotArm progress={progress} reduced={reduced} slotScreen={slotScreen} direct={direct} rigState={rigState} />
-              </ArmRig>
+            <Suspense fallback={<div aria-hidden className="h-full w-full" style={{ background: 'radial-gradient(40rem 28rem at 72% 45%, rgba(0,97,255,.28), transparent 65%), radial-gradient(34rem 24rem at 88% 70%, rgba(118,75,162,.24), transparent 65%)' }} />}>
+              <ArmScene dark={dark} reduced={reduced} isMobile={isMobile} direct={direct}
+                progress={progress} slotScreen={slotScreen} rigState={rigState} active={stageActive} />
             </Suspense>
-            {/* Environment HDR loads from a CDN: its own Suspense + boundary
-                so a slow/failed HDR never hides the arm or the page */}
-            {!isMobile && (
-              <Suspense fallback={null}>
-                <ErrorBoundary fallback={null}>
-                  <Environment preset="city" />
-                </ErrorBoundary>
-              </Suspense>
-            )}
-            <Grid position={[0, -1.62, 0]} args={[30, 30]} cellColor={dark ? '#12365e' : '#b3cbe4'} sectionColor={dark ? '#1d4e7e' : '#8fb2d4'} fadeDistance={16} infiniteGrid />
-            {!isMobile && <ContactShadows position={[0, -1.6, 0]} opacity={dark ? 0.55 : 0.3} scale={14} blur={2.4} />}
-          </Canvas>
           </ErrorBoundary>
         </div>
 
@@ -302,14 +267,7 @@ export default function App() {
           {' · '}
           <a className="hover:underline" href="https://github.com/Jay-Rana-094" target="_blank" rel="noreferrer">GitHub</a>
         </p>
-        <form className="glass mt-10 space-y-4 rounded-3xl p-8" onSubmit={e => e.preventDefault()}>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <input name="name" required placeholder="Your name" className="w-full rounded-2xl border border-white/10 bg-white/5 px-4 py-3 outline-none focus:border-accent-cyan" />
-            <input name="email" type="email" required placeholder="Your email" className="w-full rounded-2xl border border-white/10 bg-white/5 px-4 py-3 outline-none focus:border-accent-cyan" />
-          </div>
-          <textarea name="message" required rows={4} placeholder="Your message" className="w-full rounded-2xl border border-white/10 bg-white/5 px-4 py-3 outline-none focus:border-accent-cyan" />
-          <ProgressButton reduced={reduced} />
-        </form>
+        <ContactForm reduced={reduced} />
       </section>
 
       <footer className="relative z-10 border-t border-slate-900/10 dark:border-white/10 px-5 py-10 text-center text-sm">

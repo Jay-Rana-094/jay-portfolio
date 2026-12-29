@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { motion, useScroll, useVelocity, useSpring, useTransform } from 'framer-motion'
-import { landedAmount, clamp01 } from '../placement'
+import { landedAmount, clamp01, smoothstep } from '../placement'
 
 // DOM card synced to the robot arm: skeleton while its 3D card is in the
 // rack / being carried. Direct mode (lg+): the arm places the 3D card
@@ -28,6 +28,7 @@ export default function ProjectCard({ project, index, reduced, progress, slotScr
     if (reduced) return
     let raf
     let lastT = -1
+    let lastInert = true
     const tick = () => {
       raf = requestAnimationFrame(tick)
       const card = ref.current, inner = innerRef.current
@@ -35,6 +36,13 @@ export default function ProjectCard({ project, index, reduced, progress, slotScr
       if (!card || !inner || !skeleton) return
       const t = landedAmount(index, progress.current)
       landedRef.current = t > 0.9
+      const shouldInert = direct ? t <= 0.9 : t <= 0.85
+      if (shouldInert !== lastInert) {
+        lastInert = shouldInert
+        inner.inert = shouldInert
+        if (shouldInert) inner.setAttribute('aria-hidden', 'true')
+        else inner.removeAttribute('aria-hidden')
+      }
       if (Math.abs(t - lastT) < 0.0005 && t !== 0 && t !== 1) return
       if (t === lastT) return
       lastT = t
@@ -51,7 +59,7 @@ export default function ProjectCard({ project, index, reduced, progress, slotScr
         card.style.borderColor = clear > 0.02 ? `${project.color}88` : ''
         skeleton.style.opacity = String(1 - clamp01(t / 0.45))
         const ct = clamp01((t - 0.57) / 0.43)
-        const ce = ct * ct * (3 - 2 * ct)
+        const ce = smoothstep(ct)
         inner.style.opacity = String(ce)
         inner.style.transform = `translateY(${(1 - ce) * 10}px) scale(${0.98 + 0.02 * ce})`
         inner.style.pointerEvents = t > 0.9 ? 'auto' : 'none'
@@ -109,7 +117,7 @@ export default function ProjectCard({ project, index, reduced, progress, slotScr
             <p className="pt-2 text-xs font-medium uppercase tracking-widest opacity-50">Waiting for the arm…</p>
           </div>
         )}
-        <div ref={innerRef} style={reduced ? {} : { opacity: 0, willChange: 'transform, opacity' }}>
+        <div ref={innerRef} inert={!reduced} aria-hidden={!reduced || undefined} style={reduced ? {} : { opacity: 0, willChange: 'transform, opacity' }}>
           <h3 className="text-2xl font-bold lg:text-lg xl:text-xl">{project.name}</h3>
           <p className="project-tag mt-1 text-sm font-medium" style={{ color: project.color }}>{project.tag}</p>
           <p className="mt-3 leading-relaxed opacity-80 lg:mt-1.5 lg:text-[13px] lg:leading-snug xl:text-sm">{project.desc}</p>

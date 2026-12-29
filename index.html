@@ -1,6 +1,14 @@
 <!doctype html>
 <html lang="en" class="dark">
   <head>
+    <script>
+      // Theme before first paint: stored choice wins, else OS preference
+      try {
+        var t = localStorage.getItem('theme')
+        document.documentElement.classList.toggle('dark',
+          t ? t === 'dark' : !window.matchMedia('(prefers-color-scheme: light)').matches)
+      } catch (e) { /* keep default dark */ }
+    </script>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="Jay Rana — Full-Stack Developer. I build things that remember, listen, and ship." />

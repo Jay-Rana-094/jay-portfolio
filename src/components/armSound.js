@@ -12,7 +12,8 @@ let enabled = true
 let reducedMotion = false
 let listenersArmed = false
 let lastClunkAt = 0
-let lastUpdateAt = 0
+let lastParamAt = 0
+let suspendTimer = 0
 let prevVel = 0 // normalized 0..1
 let peakVel = 0
 let dippedAt = 0 // when velocity last fell near zero after moving (reversal watch)
@@ -157,7 +158,10 @@ export const armSound = {
       const t = ctx.currentTime
       nodes.noiseGain.gain.setTargetAtTime(0, t, 0.05)
       nodes.servoGain.gain.setTargetAtTime(0, t, 0.05)
+      clearTimeout(suspendTimer)
+      suspendTimer = setTimeout(() => { if (!enabled && ctx) ctx.suspend() }, 200)
     }
+    if (en) clearTimeout(suspendTimer)
     if (reduced || listenersArmed || typeof window === 'undefined') return
     listenersArmed = true
     const unlock = () => ensureContext()
@@ -165,18 +169,24 @@ export const armSound = {
     window.addEventListener('keydown', unlock)
     window.addEventListener('wheel', unlock, { passive: true })
     window.addEventListener('touchstart', unlock, { passive: true })
+    document.addEventListener('visibilitychange', () => {
+      if (!ctx) return
+      if (document.hidden) ctx.suspend()
+      else if (enabled && !reducedMotion) ctx.resume()
+    })
   },
 
   // velocity: smoothed joint angular velocity (rad/s, ~0..3)
   update(velocity) {
-    if (!ctx || !nodes || !enabled || reducedMotion) return
+    if (!ctx || !nodes || !enabled || reducedMotion || ctx.state !== 'running') return
     const t = ctx.currentTime
-    const dt = lastUpdateAt ? Math.min(t - lastUpdateAt, 0.1) : 0.016
-    lastUpdateAt = t
     const v = Math.min(Math.max(velocity, 0), 3) / 3 // 0..1
+    const paramsDue = t - lastParamAt >= 0.05 // ~20 Hz
+    if (paramsDue) lastParamAt = t
 
     // servo pitch: 300..900 Hz, portamento glide so accel/decel bends it.
     // Faster glide while speeding up, slower spin-down when stopping.
+    if (paramsDue) {
     const pitch = 300 + Math.pow(v, 0.8) * 600
     const glide = v > prevVel ? 0.045 : 0.11
     nodes.osc.frequency.setTargetAtTime(pitch, t, glide)
@@ -190,6 +200,7 @@ export const armSound = {
     // hiss bed stays low underneath
     nodes.noiseGain.gain.setTargetAtTime(v * v * 0.035, t, 0.09)
     nodes.noiseFilter.frequency.setTargetAtTime(700 + v * 800, t, 0.09)
+    }
 
     // direction reversal: was moving, velocity dipped to ~0, moving again
     // quickly -> pneumatic puff + soft metallic clunk, like a suit joint
@@ -212,7 +223,7 @@ export const armSound = {
 
   // gripper events: close -> metallic clunk, open -> pneumatic puff + clunk
   gripEvent(closing) {
-    if (!ctx || !nodes || !enabled || reducedMotion) return
+    if (!ctx || !nodes || !enabled || reducedMotion || ctx.state !== 'running') return
     if (closing) {
       clunk(1)
     } else {

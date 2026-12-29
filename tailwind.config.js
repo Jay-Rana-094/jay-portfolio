@@ -8,7 +8,7 @@ export default {
         navy: { 950: '#060a13', 900: '#0a101d', 800: '#111a2b' },
         accent: { cyan: '#4facfe', violet: '#667eea', orange: '#60efff' },
       },
-      fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+      fontFamily: { sans: ['system-ui', 'sans-serif'] },
     },
   },
   plugins: [],

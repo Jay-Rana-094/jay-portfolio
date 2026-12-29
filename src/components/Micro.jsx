@@ -90,24 +90,27 @@ export function TabPill({ tabs, active, setActive, reduced }) {
   )
 }
 
-// Button to progress: submit button becomes progress bar while the
-// message posts to Web3Forms; "Sent ✓" only on a real success response.
+// Contact form: submit button becomes progress bar while the message
+// posts to Web3Forms; "Sent ✓" only on a real success response. 10s
+// abort so a hung request can't spin forever; button disabled while
+// sending (plus a ref guard — state alone is stale on fast double-click).
 const WEB3FORMS_ACCESS_KEY = '5d1f2598-26c2-44ca-a948-faf2372403e6' // public by design
-export function ProgressButton({ reduced }) {
+export function ContactForm({ reduced }) {
   const [state, setState] = useState('idle') // idle | sending | sent | error
   const [pct, setPct] = useState(0)
   const [fallback, setFallback] = useState('')
+  const sendingRef = useRef(false)
   const submit = async (e) => {
     e.preventDefault()
-    if (state === 'sending' || state === 'sent') return
-    const form = e.target.closest('form')
-    if (!form.reportValidity()) return
+    if (sendingRef.current || state === 'sent') return
+    const form = e.currentTarget
     const data = new FormData(form)
     const name = (data.get('name') || '').toString().trim()
     const email = (data.get('email') || '').toString().trim()
     const message = (data.get('message') || '').toString().trim()
     if (!name || !email || !message) return
     setFallback(`mailto:jayrana.work.email@gmail.com?subject=${encodeURIComponent(`Portfolio contact from ${name}`)}&body=${encodeURIComponent(`${message}\n\n— ${name} (${email})`)}`)
+    sendingRef.current = true
     setState('sending'); setPct(0)
     let p = 0
     const iv = setInterval(() => {
@@ -118,6 +121,7 @@ export function ProgressButton({ reduced }) {
       const res = await fetch('https://api.web3forms.com/submit', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        signal: AbortSignal.timeout(10000),
         body: JSON.stringify({
           access_key: WEB3FORMS_ACCESS_KEY,
           name, email, message,
@@ -136,14 +140,31 @@ export function ProgressButton({ reduced }) {
       }
     } catch {
       clearInterval(iv); setPct(0); setState('error')
+    } finally {
+      sendingRef.current = false
     }
   }
+  const inputCls = 'w-full rounded-2xl border border-white/10 bg-white/5 px-4 py-3 outline-none focus:border-accent-cyan'
   return (
-    <div>
+    <form className="glass mt-10 space-y-4 rounded-3xl p-8" onSubmit={submit}>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <label htmlFor="contact-name" className="sr-only">Your name</label>
+          <input id="contact-name" name="name" required maxLength={100} autoComplete="name" placeholder="Your name" className={inputCls} />
+        </div>
+        <div>
+          <label htmlFor="contact-email" className="sr-only">Your email</label>
+          <input id="contact-email" name="email" type="email" required maxLength={254} autoComplete="email" placeholder="Your email" className={inputCls} />
+        </div>
+      </div>
+      <div>
+        <label htmlFor="contact-message" className="sr-only">Your message</label>
+        <textarea id="contact-message" name="message" required rows={4} maxLength={5000} placeholder="Your message" className={inputCls} />
+      </div>
       {/* Honeypot: humans never see or tick this; bots that do get filtered */}
       <input type="checkbox" name="botcheck" tabIndex={-1} autoComplete="off" aria-hidden="true" className="hidden" />
-      <button type="submit" onClick={submit}
-        className="grad-digital relative w-full overflow-hidden rounded-full px-7 py-3 font-semibold text-white shadow-lg shadow-[#0061ff]/25 sm:w-auto">
+      <button type="submit" disabled={state === 'sending' || state === 'sent'}
+        className="grad-digital relative w-full overflow-hidden rounded-full px-7 py-3 font-semibold text-white shadow-lg shadow-[#0061ff]/25 disabled:cursor-wait sm:w-auto">
         <span className="absolute inset-y-0 left-0 bg-white/30 transition-all" style={{ width: state === 'idle' || state === 'error' ? '0%' : `${pct}%` }} />
         <span className="relative">{state === 'idle' ? 'Send Message' : state === 'sending' ? `Sending… ${Math.floor(pct)}%` : state === 'sent' ? 'Sent ✓' : 'Failed — try again'}</span>
       </button>
@@ -152,7 +173,7 @@ export function ProgressButton({ reduced }) {
           Couldn't send just now. Retry, or <a className="underline" href={fallback}>email me directly instead</a>.
         </p>
       )}
-    </div>
+    </form>
   )
 }
 
