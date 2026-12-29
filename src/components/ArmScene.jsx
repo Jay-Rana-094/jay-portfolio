@@ -52,7 +52,7 @@ export default function ArmScene({ dark, reduced, isMobile, direct, progress, sl
     <Canvas
       camera={{ position: [0, 1.1, isMobile ? 10.5 : 7.6], fov: 45 }}
       dpr={isMobile ? [1, 1.5] : [1, 2]}
-      shadows={!isMobile}
+      shadows={!isMobile ? 'percentage' : false}
       frameloop={!active ? 'never' : reduced ? 'demand' : 'always'}
     >
       <InvalidateOnChange deps={[dark, reduced, isMobile, direct, active]} />

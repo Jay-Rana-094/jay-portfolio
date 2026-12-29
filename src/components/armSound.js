@@ -165,10 +165,10 @@ export const armSound = {
     if (reduced || listenersArmed || typeof window === 'undefined') return
     listenersArmed = true
     const unlock = () => ensureContext()
+    // Only true activation gestures unlock AudioContext; wheel/touchstart
+    // scrolls do not, and trying spams the autoplay console warning.
     window.addEventListener('pointerdown', unlock, { passive: true })
     window.addEventListener('keydown', unlock)
-    window.addEventListener('wheel', unlock, { passive: true })
-    window.addEventListener('touchstart', unlock, { passive: true })
     document.addEventListener('visibilitychange', () => {
       if (!ctx) return
       if (document.hidden) ctx.suspend()
