@@ -12,11 +12,12 @@ import { landedAmount, clamp01 } from '../placement'
 // All scrubbed from the shared scroll-progress ref in one rAF loop,
 // transform/opacity only, styles written directly (no re-renders).
 // Velocity tilt: card tilts with scroll speed, settles when still.
-export default function ProjectCard({ project, index, reduced, progress, slotScreen, direct }) {
+export default function ProjectCard({ project, index, reduced, progress, slotScreen, direct, onOpen }) {
   const ref = useRef(null)
   const innerRef = useRef(null)
   const skeletonRef = useRef(null)
   const ghostRef = useRef(null)
+  const landedRef = useRef(reduced) // card clickable only once placed
 
   const { scrollY } = useScroll()
   const vel = useVelocity(scrollY)
@@ -33,6 +34,7 @@ export default function ProjectCard({ project, index, reduced, progress, slotScr
       const skeleton = skeletonRef.current, ghost = ghostRef.current
       if (!card || !inner || !skeleton) return
       const t = landedAmount(index, progress.current)
+      landedRef.current = t > 0.9
       if (Math.abs(t - lastT) < 0.0005 && t !== 0 && t !== 1) return
       if (t === lastT) return
       lastT = t
@@ -95,7 +97,8 @@ export default function ProjectCard({ project, index, reduced, progress, slotScr
   return (
     <>
       <motion.article ref={ref} data-project-card={index} style={reduced ? {} : { rotateX: tilt, transformPerspective: 900 }}
-        className="glass group relative overflow-hidden rounded-3xl p-6 lg:p-4 xl:p-5">
+        onClick={() => { if (landedRef.current) onOpen?.(project.slug) }}
+        className="glass group relative cursor-pointer overflow-hidden rounded-3xl p-6 lg:p-4 xl:p-5">
         <div className="absolute inset-x-0 top-0 h-1" style={{ background: `linear-gradient(135deg, ${project.gradient[0]}, ${project.gradient[1]})` }} />
         {!reduced && (
           <div ref={skeletonRef} aria-hidden className="pointer-events-none absolute inset-0 space-y-3 p-6 lg:p-4 xl:p-5">
@@ -114,8 +117,11 @@ export default function ProjectCard({ project, index, reduced, progress, slotScr
             {project.stack.map(s => <span key={s} className="rounded-full border border-slate-900/15 dark:border-white/15 px-3 py-1 text-xs lg:px-2.5 lg:py-0.5 lg:text-[11px]">{s}</span>)}
           </div>
           <div className="mt-5 flex gap-4 text-sm font-semibold lg:mt-2.5">
-            {project.live && <a className="text-accent-cyan hover:underline" href={project.live} target="_blank" rel="noreferrer">Live ↗</a>}
-            {project.github && <a className="text-accent-violet hover:underline" href={project.github} target="_blank" rel="noreferrer">GitHub ↗</a>}
+            {project.live && <a className="text-accent-cyan hover:underline" href={project.live} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()}>Live ↗</a>}
+            {project.github && <a className="text-accent-violet hover:underline" href={project.github} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()}>GitHub ↗</a>}
+            <button type="button" className="project-tag ml-auto hover:underline" style={{ color: project.color }}
+              onClick={e => { e.stopPropagation(); onOpen?.(project.slug) }}
+              aria-label={`Open ${project.name} details`}>Details →</button>
           </div>
         </div>
       </motion.article>

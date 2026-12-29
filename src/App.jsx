@@ -7,6 +7,8 @@ import { motion, AnimatePresence } from 'framer-motion'
 import RobotArm from './components/RobotArm'
 import { armSound } from './components/armSound'
 import ProjectCard from './components/ProjectCard'
+import ProjectDetail from './components/ProjectDetail'
+import ErrorBoundary from './components/ErrorBoundary'
 import { MagneticButton, SquashToggle, TabPill, ProgressButton, OriginMenu } from './components/Micro'
 import { AvailabilityPill, StatsBar, SocialRow, ScrollIndicator } from './components/HeroBits'
 import { projects, skills } from './data'
@@ -87,6 +89,48 @@ export default function App() {
   const assembleRef = useRef(null)
   const projectsRef = useRef(null)
 
+  // Project detail overlay, hash-routed (#project/<slug>) so links are
+  // shareable and browser-back closes it. Page state underneath (scroll,
+  // arm choreography) is untouched; body scroll locks while open.
+  const slugFromHash = () => {
+    const m = window.location.hash.match(/^#project\/([a-z0-9-]+)$/)
+    return m && projects.some(p => p.slug === m[1]) ? m[1] : null
+  }
+  const [openSlug, setOpenSlug] = useState(() => (typeof window !== 'undefined' ? slugFromHash() : null))
+  const openedByClick = useRef(false)
+  useEffect(() => {
+    const onHash = () => setOpenSlug(slugFromHash())
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
+  useEffect(() => {
+    if (!openSlug) return
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { document.body.style.overflow = prev }
+  }, [openSlug])
+  const openProject = slug => {
+    openedByClick.current = true
+    if (window.location.hash === `#project/${slug}`) setOpenSlug(slug)
+    else window.location.hash = `project/${slug}`
+  }
+  const closeProject = () => {
+    if (openedByClick.current) {
+      openedByClick.current = false
+      window.history.back() // hashchange closes the overlay
+    } else {
+      // landed directly on a shared hash link: clear it, stay on the page
+      window.history.replaceState(null, '', window.location.pathname + window.location.search)
+      setOpenSlug(null)
+    }
+  }
+  const nextProject = slug => {
+    // replace, not push: one Back still returns to the grid
+    window.history.replaceState(null, '', `#project/${slug}`)
+    setOpenSlug(slug)
+  }
+  const openIndex = projects.findIndex(p => p.slug === openSlug)
+
   useEffect(() => { document.documentElement.classList.toggle('dark', dark) }, [dark])
   useEffect(() => { armSound.configure({ enabled: soundOn, reduced }) }, [soundOn, reduced])
 
@@ -148,6 +192,7 @@ export default function App() {
       <div ref={assembleRef} id="top" className="relative">
         <div className="pointer-events-none sticky top-0 h-screen">
           <div ref={overlayRef} aria-hidden className={`absolute inset-0 z-10 ${dark ? 'bg-gradient-to-r from-[#060a13]/80 via-transparent to-transparent' : 'bg-gradient-to-r from-[#f2f6fc]/85 via-[#f2f6fc]/25 to-transparent'} transition-colors duration-500`} />
+          <ErrorBoundary fallback={<div aria-hidden className="h-full w-full" style={{ background: 'radial-gradient(40rem 28rem at 72% 45%, rgba(0,97,255,.28), transparent 65%), radial-gradient(34rem 24rem at 88% 70%, rgba(118,75,162,.24), transparent 65%)' }} />}>
           <Canvas camera={{ position: [0, 1.1, isMobile ? 10.5 : 7.6], fov: 45 }} dpr={isMobile ? [1, 1.5] : [1, 2]} shadows={!isMobile}>
             <fog attach="fog" args={[dark ? '#060a13' : '#e8f0f9', 9, 18]} />
             <ambientLight intensity={dark ? 0.45 : 0.95} />
@@ -161,11 +206,20 @@ export default function App() {
               <ArmRig progress={progress} reduced={reduced} isMobile={isMobile} direct={direct} rigState={rigState}>
                 <RobotArm progress={progress} reduced={reduced} slotScreen={slotScreen} direct={direct} rigState={rigState} />
               </ArmRig>
-              {!isMobile && <Environment preset="city" />}
             </Suspense>
+            {/* Environment HDR loads from a CDN: its own Suspense + boundary
+                so a slow/failed HDR never hides the arm or the page */}
+            {!isMobile && (
+              <Suspense fallback={null}>
+                <ErrorBoundary fallback={null}>
+                  <Environment preset="city" />
+                </ErrorBoundary>
+              </Suspense>
+            )}
             <Grid position={[0, -1.62, 0]} args={[30, 30]} cellColor={dark ? '#12365e' : '#b3cbe4'} sectionColor={dark ? '#1d4e7e' : '#8fb2d4'} fadeDistance={16} infiniteGrid />
             {!isMobile && <ContactShadows position={[0, -1.6, 0]} opacity={dark ? 0.55 : 0.3} scale={14} blur={2.4} />}
           </Canvas>
+          </ErrorBoundary>
         </div>
 
         <section className="relative z-10 mx-auto -mt-[100vh] flex min-h-screen max-w-6xl flex-col justify-center px-5 pb-24 pt-28">
@@ -218,9 +272,9 @@ export default function App() {
             ? 'py-28'
             : 'py-28 lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:justify-center lg:pb-6 lg:pt-24'}>
             <h2 className="text-4xl font-black lg:text-3xl">Projects <span className="text-grad-crystal">assembled</span></h2>
-            <p className="mt-2 opacity-70 lg:mt-1">Keep scrolling — the arm picks each card from its rack and places it in the grid.</p>
+            <p className="mt-2 opacity-70 lg:mt-1">Keep scrolling — the arm picks each card from its rack and places it in the grid. Click any card for its story.</p>
             <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:mt-4 lg:w-[62%] lg:gap-3">
-              {projects.map((p, i) => <ProjectCard key={p.name} project={p} index={i} reduced={reduced} progress={progress} slotScreen={slotScreen} direct={direct && !reduced} />)}
+              {projects.map((p, i) => <ProjectCard key={p.name} project={p} index={i} reduced={reduced} progress={progress} slotScreen={slotScreen} direct={direct && !reduced} onOpen={openProject} />)}
             </div>
           </div>
         </section>
@@ -262,6 +316,17 @@ export default function App() {
         <SocialRow centered />
         <p className="mt-6 opacity-60">Built by Jay Rana · React Three Fiber robot arm, assembled on scroll</p>
       </footer>
+
+      <AnimatePresence>
+        {openIndex >= 0 && (
+          <ProjectDetail key="project-detail"
+            project={projects[openIndex]}
+            next={projects[(openIndex + 1) % projects.length]}
+            reduced={reduced}
+            onClose={closeProject}
+            onNext={nextProject} />
+        )}
+      </AnimatePresence>
     </div>
   )
 }
