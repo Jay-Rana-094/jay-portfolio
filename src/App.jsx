@@ -33,7 +33,8 @@ export default function App() {
     return typeof window === 'undefined'
       || !window.matchMedia('(prefers-color-scheme: light)').matches
   })
-  const [soundOn, setSoundOn] = useState(true)
+  const [soundOn, setSoundOn] = useState(false)
+  const [soundHint, setSoundHint] = useState(true)
   const [menuOpen, setMenuOpen] = useState(false)
   const [skillTab, setSkillTab] = useState('Frontend')
   const reduced = useMediaQuery('(prefers-reduced-motion: reduce)')
@@ -121,6 +122,14 @@ export default function App() {
   }, [dark])
   useEffect(() => { armSound.configure({ enabled: soundOn, reduced }) }, [soundOn, reduced])
 
+  // One-time hint pointing at the sound toggle; fades after a few seconds
+  // or as soon as the visitor enables sound.
+  useEffect(() => {
+    if (!soundHint || reduced) return
+    const t = setTimeout(() => setSoundHint(false), 6000)
+    return () => clearTimeout(t)
+  }, [soundHint, reduced])
+
   useEffect(() => {
     if (reduced) { progress.current = 1; return }
     const ctx = gsap.context(() => {
@@ -154,15 +163,25 @@ export default function App() {
           </nav>
           <div className="flex items-center gap-3">
             {!reduced && (
-              <button className="glass flex h-8 w-8 items-center justify-center rounded-full" onClick={() => setSoundOn(o => !o)}
-                aria-label={soundOn ? 'Mute arm sound' : 'Unmute arm sound'} aria-pressed={soundOn} title={soundOn ? 'Arm sound on' : 'Arm sound off'}>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]" aria-hidden>
-                  <path d="M11 5 6.5 9H3v6h3.5L11 19V5Z" fill="currentColor" stroke="none" />
-                  {soundOn
-                    ? <><path d="M14.5 9.2a4 4 0 0 1 0 5.6" /><path d="M17 6.8a7.4 7.4 0 0 1 0 10.4" /></>
-                    : <path d="m15 9.5 5 5m0-5-5 5" />}
-                </svg>
-              </button>
+              <div className="relative">
+                <button className="glass flex h-8 w-8 items-center justify-center rounded-full" onClick={() => { setSoundOn(o => !o); setSoundHint(false) }}
+                  aria-label={soundOn ? 'Mute arm sound' : 'Unmute arm sound'} aria-pressed={soundOn} title={soundOn ? 'Arm sound on' : 'Arm sound off'}>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]" aria-hidden>
+                    <path d="M11 5 6.5 9H3v6h3.5L11 19V5Z" fill="currentColor" stroke="none" />
+                    {soundOn
+                      ? <><path d="M14.5 9.2a4 4 0 0 1 0 5.6" /><path d="M17 6.8a7.4 7.4 0 0 1 0 10.4" /></>
+                      : <path d="m15 9.5 5 5m0-5-5 5" />}
+                  </svg>
+                </button>
+                {soundHint && !soundOn && (
+                  <div aria-hidden className="pointer-events-none absolute right-0 top-full mt-1 flex flex-col items-end">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="mr-1.5 h-5 w-5 animate-bounce text-accent-cyan">
+                      <path d="M12 20V6m0 0-5 5m5-5 5 5" />
+                    </svg>
+                    <span className="glass whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium">Enable for arm sound</span>
+                  </div>
+                )}
+              </div>
             )}
             <SquashToggle dark={dark} reduced={reduced} onToggle={() => setDark(d => !d)} />
             <button className="glass flex h-8 w-10 items-center justify-center rounded-full md:hidden" onClick={() => setMenuOpen(o => !o)} aria-label="Menu" aria-expanded={menuOpen}>
